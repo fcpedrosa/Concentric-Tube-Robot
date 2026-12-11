@@ -1,8 +1,12 @@
 @PACKAGE_INIT@
 
+# Blaze is the only public dependency (its types appear in the API). Boost is
+# a build-time-only dependency and is not needed by consumers.
 include(CMakeFindDependencyMacro)
-find_dependency(Boost @Boost_VERSION@ CONFIG)
 find_dependency(blaze CONFIG)
+if(NOT TARGET blaze::blaze AND TARGET blaze)
+    add_library(blaze::blaze ALIAS blaze)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/ctr_kinematics-targets.cmake")
 

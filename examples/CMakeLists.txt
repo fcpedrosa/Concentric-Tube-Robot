@@ -1,8 +1,3 @@
 add_executable(ctr_demo fk_ik_demo.cpp)
-
-target_link_libraries(ctr_demo
-    PRIVATE
-    ctr::kinematics
-    ctr_project_options
-    ctr_sanitizers
-)
+target_link_libraries(ctr_demo PRIVATE ctr::kinematics)
+ctr_apply_project_settings(ctr_demo)

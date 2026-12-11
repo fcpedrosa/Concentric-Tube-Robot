@@ -23,7 +23,8 @@ add_executable(ctr_unit_tests
     unit/test_math.cpp
     unit/test_ctr_semantics.cpp
 )
-target_link_libraries(ctr_unit_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain ctr_project_options ctr_sanitizers)
+target_link_libraries(ctr_unit_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain)
+ctr_apply_project_settings(ctr_unit_tests)
 target_include_directories(ctr_unit_tests PRIVATE support)
 catch_discover_tests(ctr_unit_tests PROPERTIES LABELS "unit")
 
@@ -34,8 +35,8 @@ add_executable(ctr_regression_tests
     regression/test_ik.cpp
     regression/test_solvers.cpp
 )
-target_link_libraries(ctr_regression_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain ctr_project_options
-                                                   ctr_sanitizers)
+target_link_libraries(ctr_regression_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain)
+ctr_apply_project_settings(ctr_regression_tests)
 target_include_directories(ctr_regression_tests PRIVATE support)
 catch_discover_tests(ctr_regression_tests PROPERTIES LABELS "regression" TIMEOUT 300)
 
@@ -43,7 +44,7 @@ catch_discover_tests(ctr_regression_tests PROPERTIES LABELS "regression" TIMEOUT
 add_executable(ctr_slow_tests
     slow/test_convergence.cpp
 )
-target_link_libraries(ctr_slow_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain ctr_project_options
-                                             ctr_sanitizers)
+target_link_libraries(ctr_slow_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain)
+ctr_apply_project_settings(ctr_slow_tests)
 target_include_directories(ctr_slow_tests PRIVATE support)
 catch_discover_tests(ctr_slow_tests PROPERTIES LABELS "slow" TIMEOUT 900)
