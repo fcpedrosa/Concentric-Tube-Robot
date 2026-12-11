@@ -6,10 +6,10 @@ PROJECT_NAME           = "CTR Kinematics"
 PROJECT_BRIEF          = "Cosserat-rod kinematics for three-tube concentric tube robots"
 PROJECT_NUMBER         = 3.0.0
 
-INPUT                  = ctr_library/include docs/pages
+INPUT                  = include docs/pages
 RECURSIVE              = YES
 FILE_PATTERNS          = *.hpp *.dox
-STRIP_FROM_INC_PATH    = ctr_library/include
+STRIP_FROM_INC_PATH    = include
 FULL_PATH_NAMES        = NO
 
 OUTPUT_DIRECTORY       = docs/generated
