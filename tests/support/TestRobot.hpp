@@ -1,74 +1,94 @@
 #pragma once
 
-// Shared test fixtures: the canonical demo robot (matches examples/fk_ik_demo.cpp)
-// and vector-comparison helpers.
+// Shared test fixtures: the reference robot (identical to examples/fk_ik_demo.cpp)
+// and small comparison helpers.
 
 #include "ctr/CTR.hpp"
-#include "ctr/detail/mathOperations.hpp"
+
+#include <catch2/catch_test_macros.hpp>
 
 namespace ctr::testing
 {
 
 /// Young's modulus of Nitinol used by the reference robot [Pa].
 inline constexpr double kE = 65.0e9;
-/// Poisson ratio and derived shear modulus [Pa].
+/// Poisson ratio of Nitinol.
 inline constexpr double kNu = 0.32;
-inline constexpr double kG = kE / (2.0 * (1.0 + kNu));
+/// Derived shear modulus [Pa].
+inline constexpr double kG = shearModulusFromPoisson(kE, kNu);
 
-/// The reference home configuration q = [β (m) | α (rad)].
-inline const blaze::StaticVector<double, 6UL> kHomeConfig = {-120.0e-3, -100.0e-3, -80.0e-3, 0.0, 0.0, 0.0};
+/// The reference home configuration.
+inline const JointConfig kHomeConfig{.beta = {-120.0e-3, -100.0e-3, -80.0e-3}, .alpha = {0.0, 0.0, 0.0}};
 
 /// BVP tolerance used by all tests unless stated otherwise.
 inline constexpr double kBVPTol = 1.0e-6;
 
-/// The three reference tubes (innermost first) — identical to the demo.
-[[nodiscard]] inline std::array<Tube, NUM_TUBES> makeReferenceTubes()
+/// Parameters of reference tube @p i (innermost first), with an optional pre-curvature override.
+[[nodiscard]] inline TubeParams referenceTubeParams(std::size_t i)
 {
-    return {
-        Tube{{.OD = 0.92e-3,
-              .ID = 0.80e-3,
-              .E = kE,
-              .G = kG,
-              .ls = 190.0e-3,
-              .lc = 60.0e-3,
-              .u_ast = {1.0 / 40.0e-3, 0.0, 0.0}}},
-        Tube{{.OD = 1.10e-3,
-              .ID = 0.97e-3,
-              .E = kE,
-              .G = kG,
-              .ls = 120.0e-3,
-              .lc = 80.0e-3,
-              .u_ast = {1.0 / 100.0e-3, 0.0, 0.0}}},
-        Tube{{.OD = 1.40e-3,
-              .ID = 1.20e-3,
-              .E = kE,
-              .G = kG,
-              .ls = 90.0e-3,
-              .lc = 40.0e-3,
-              .u_ast = {1.0 / 140.0e-3, 0.0, 0.0}}},
-    };
+    switch (i)
+    {
+    case 0UL:
+        return {.outerDiameter = 0.92e-3, .innerDiameter = 0.80e-3, .youngsModulus = kE, .shearModulus = kG,
+                .straightLength = 190.0e-3, .curvedLength = 60.0e-3, .precurvature = {1.0 / 40.0e-3, 0.0}};
+    case 1UL:
+        return {.outerDiameter = 1.10e-3, .innerDiameter = 0.97e-3, .youngsModulus = kE, .shearModulus = kG,
+                .straightLength = 120.0e-3, .curvedLength = 80.0e-3, .precurvature = {1.0 / 100.0e-3, 0.0}};
+    default:
+        return {.outerDiameter = 1.40e-3, .innerDiameter = 1.20e-3, .youngsModulus = kE, .shearModulus = kG,
+                .straightLength = 90.0e-3, .curvedLength = 40.0e-3, .precurvature = {1.0 / 140.0e-3, 0.0}};
+    }
 }
 
-/// The canonical demo robot at its home configuration.
+/// The three reference tubes, innermost first.
+[[nodiscard]] inline TubeSet makeReferenceTubes()
+{
+    return {Tube{referenceTubeParams(0UL)}, Tube{referenceTubeParams(1UL)}, Tube{referenceTubeParams(2UL)}};
+}
+
+/// Solver settings of the reference robot.
+[[nodiscard]] inline SolverSettings referenceSettings(RootFindingMethod method = RootFindingMethod::ModifiedNewtonRaphson)
+{
+    return {.bvpTolerance = kBVPTol, .method = method};
+}
+
+/// The reference robot at its home configuration (nothing solved yet).
 [[nodiscard]] inline CTR makeReferenceRobot(RootFindingMethod method = RootFindingMethod::ModifiedNewtonRaphson)
 {
-    return CTR(makeReferenceTubes(), kHomeConfig, kBVPTol, method);
+    return CTR(makeReferenceTubes(), kHomeConfig, referenceSettings(method));
 }
 
-/// A robot with the reference geometry but zero pre-curvature (perfectly straight tubes).
-[[nodiscard]] inline CTR makeStraightRobot(RootFindingMethod method = RootFindingMethod::ModifiedNewtonRaphson)
+/// The reference geometry with zero pre-curvature (perfectly straight tubes).
+[[nodiscard]] inline CTR makeStraightRobot()
 {
-    std::array<Tube, NUM_TUBES> tubes = {
-        Tube{{.OD = 0.92e-3, .ID = 0.80e-3, .E = kE, .G = kG, .ls = 190.0e-3, .lc = 60.0e-3, .u_ast = {0.0, 0.0, 0.0}}},
-        Tube{{.OD = 1.10e-3, .ID = 0.97e-3, .E = kE, .G = kG, .ls = 120.0e-3, .lc = 80.0e-3, .u_ast = {0.0, 0.0, 0.0}}},
-        Tube{{.OD = 1.40e-3, .ID = 1.20e-3, .E = kE, .G = kG, .ls = 90.0e-3, .lc = 40.0e-3, .u_ast = {0.0, 0.0, 0.0}}},
-    };
-    return CTR(std::move(tubes), kHomeConfig, kBVPTol, method);
+    TubeSet tubes = makeReferenceTubes();
+    for (std::size_t i = 0UL; i < NUM_TUBES; ++i)
+    {
+        TubeParams p = referenceTubeParams(i);
+        p.precurvature = {0.0, 0.0};
+        tubes[i] = Tube{p};
+    }
+    return CTR(std::move(tubes), kHomeConfig, referenceSettings());
+}
+
+/// The home configuration with the given tube rotations [rad].
+[[nodiscard]] inline JointConfig homeWithAlpha(double a1, double a2, double a3)
+{
+    JointConfig q = kHomeConfig;
+    q.alpha = {a1, a2, a3};
+    return q;
+}
+
+/// Tip of a robot that must hold a solution.
+[[nodiscard]] inline Vec3 tipOf(const CTR &robot)
+{
+    const std::optional<Vec3> tip = robot.tipPosition();
+    REQUIRE(tip.has_value());
+    return *tip;
 }
 
 /// Max-norm distance between two 3-vectors.
-[[nodiscard]] inline double maxAbsDiff(const blaze::StaticVector<double, 3UL> &a,
-                                       const blaze::StaticVector<double, 3UL> &b)
+[[nodiscard]] inline double maxAbsDiff(const Vec3 &a, const Vec3 &b)
 {
     return blaze::linfNorm(a - b);
 }

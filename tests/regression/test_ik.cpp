@@ -1,10 +1,11 @@
 // Inverse-kinematics regression tests: Jacobian correctness, FK -> IK -> FK
-// round trips, convergence budgets, and honest failure semantics.
+// round trips, convergence budgets, joint limits and honest failure semantics.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "TestRobot.hpp"
+#include "detail/TelescopicLimits.hpp"
 
 #include <vector>
 
@@ -13,59 +14,59 @@ using namespace ctr;
 namespace
 {
 constexpr double kPosTol = 5.0e-4; // 0.5 mm, matching the demo
+
+/// Tip reached by FK at q (a reachable target by construction).
+Vec3 tipAt(const JointConfig &q)
+{
+    CTR probe = testing::makeReferenceRobot();
+    REQUIRE(probe.actuate(q));
+    return testing::tipOf(probe);
 }
+} // namespace
 
 TEST_CASE("Total kinematic Jacobian matches central differences with full BVP re-solve", "[regression][ik]")
 {
-    // Reference: dtip/dq by central differences where each perturbed
+    // Reference: d(tip)/dq by central differences where each perturbed
     // configuration is fully RE-SOLVED (warm-started), i.e. the true total
-    // derivative along the equilibrium manifold — exactly what the IFT-based
-    // kinematicJacobian claims to compute.
-    std::vector<blaze::StaticVector<double, 6UL>> configs;
-    {
-        blaze::StaticVector<double, 6UL> q = testing::kHomeConfig;
-        configs.push_back(q);
-        q[4UL] = math::deg2Rad(60.0);
-        q[5UL] = math::deg2Rad(120.0);
-        configs.push_back(q);
-        q = {-100.0e-3, -85.0e-3, -70.0e-3, math::deg2Rad(30.0), math::deg2Rad(-60.0), math::deg2Rad(90.0)};
-        configs.push_back(q);
-    }
+    // derivative along the equilibrium manifold, which is exactly what the
+    // IFT-based kinematicJacobian claims to compute.
+    const std::vector<JointConfig> configs = {
+        testing::kHomeConfig,
+        testing::homeWithAlpha(0.0, deg2rad(60.0), deg2rad(120.0)),
+        {.beta = {-100.0e-3, -85.0e-3, -70.0e-3}, .alpha = {deg2rad(30.0), deg2rad(-60.0), deg2rad(90.0)}},
+    };
 
-    for (const auto &q0 : configs)
+    for (const JointConfig &q0 : configs)
     {
-        CAPTURE(q0[0UL], q0[3UL], q0[4UL], q0[5UL]);
+        CAPTURE(q0.beta[0UL], q0.alpha[0UL], q0.alpha[1UL], q0.alpha[2UL]);
 
         CTR robot = testing::makeReferenceRobot();
-        bvp_type guess{};
-        REQUIRE(robot.actuate(q0, guess));
+        REQUIRE(robot.actuate(q0));
 
-        const Mat<3UL, 6UL> J = robot.kinematicJacobian(guess);
-        REQUIRE(blaze::isfinite(J));
+        const auto J = robot.kinematicJacobian();
+        REQUIRE(J.has_value());
+        REQUIRE(blaze::isfinite(*J));
 
-        for (std::size_t i = 0UL; i < 6UL; ++i)
+        const Vec6 v0 = q0.toVector();
+        for (std::size_t i = 0UL; i < NUM_JOINTS; ++i)
         {
             const double delta = (i < NUM_TUBES) ? 1.0e-4 : 1.0e-3;
+            Vec6 vp = v0, vm = v0;
+            vp[i] += delta;
+            vm[i] -= delta;
 
-            blaze::StaticVector<double, 6UL> qp = q0, qm = q0;
-            qp[i] += delta;
-            qm[i] -= delta;
+            CTR rp = robot, rm = robot; // copies keep the warm start
+            REQUIRE(rp.actuate(JointConfig::fromVector(vp)));
+            REQUIRE(rm.actuate(JointConfig::fromVector(vm)));
 
-            bvp_type gp = guess, gm = guess;
-            CTR rp = robot, rm = robot;
-            REQUIRE(rp.actuate(qp, gp));
-            REQUIRE(rm.actuate(qm, gm));
-
-            const blaze::StaticVector<double, 3UL> col = (rp.tipPosition() - rm.tipPosition()) / (2.0 * delta);
+            const Vec3 col = (testing::tipOf(rp) - testing::tipOf(rm)) / (2.0 * delta);
             const double colNorm = blaze::norm(col);
-            const double err = blaze::norm(blaze::column(J, i) - col);
+            const double err = blaze::norm(blaze::column(*J, i) - col);
 
             CAPTURE(i, colNorm, err);
-            // Relative agreement where the column is significant; absolute
-            // agreement for near-null columns. The reference itself carries
-            // solver stopping-point noise of ~5e-4 absolute (tips resolved to
-            // the BVP tolerance, divided by the 2δ baseline), so the gate
-            // cannot be tighter than ~1e-3 relative on O(0.5) columns.
+            // The reference carries solver stopping-point noise of ~5e-4
+            // absolute (tips resolved to the BVP tolerance, divided by 2δ),
+            // so the gate cannot be tighter than ~1e-3 relative.
             if (colNorm > 1.0e-3)
                 CHECK(err / colNorm < 2.5e-3);
             else
@@ -76,50 +77,35 @@ TEST_CASE("Total kinematic Jacobian matches central differences with full BVP re
 
 TEST_CASE("IK: FK -> IK -> FK round trips", "[regression][ik]")
 {
-    // Sample reachable targets by running FK at known configurations, then
-    // demand solveIK reaches each from the home configuration.
-    std::vector<blaze::StaticVector<double, 6UL>> targetConfigs;
-    {
-        blaze::StaticVector<double, 6UL> q = testing::kHomeConfig;
-        q[4UL] = math::deg2Rad(30.0);
-        targetConfigs.push_back(q);
-        q[4UL] = math::deg2Rad(75.0);
-        q[5UL] = math::deg2Rad(-45.0);
-        targetConfigs.push_back(q);
-        q = testing::kHomeConfig;
-        q[0UL] += 8.0e-3; // retract tube 1 slightly less
-        q[3UL] = math::deg2Rad(20.0);
-        targetConfigs.push_back(q);
-        q = {-110.0e-3, -95.0e-3, -78.0e-3, 0.0, math::deg2Rad(-60.0), math::deg2Rad(60.0)};
-        targetConfigs.push_back(q);
-        q = {-120.0e-3, -100.0e-3, -80.0e-3, math::deg2Rad(45.0), math::deg2Rad(45.0), math::deg2Rad(100.0)};
-        targetConfigs.push_back(q);
-    }
+    JointConfig retracted = testing::homeWithAlpha(deg2rad(20.0), 0.0, 0.0);
+    retracted.beta[0UL] += 8.0e-3;
+
+    const std::vector<JointConfig> targetConfigs = {
+        testing::homeWithAlpha(0.0, deg2rad(30.0), 0.0),
+        testing::homeWithAlpha(0.0, deg2rad(75.0), deg2rad(-45.0)),
+        retracted,
+        {.beta = {-110.0e-3, -95.0e-3, -78.0e-3}, .alpha = {0.0, deg2rad(-60.0), deg2rad(60.0)}},
+        testing::homeWithAlpha(deg2rad(45.0), deg2rad(45.0), deg2rad(100.0)),
+    };
 
     std::size_t totalIterations = 0UL;
-    for (const auto &qStar : targetConfigs)
+    for (const JointConfig &qStar : targetConfigs)
     {
-        CAPTURE(qStar[0UL], qStar[3UL], qStar[4UL], qStar[5UL]);
+        CAPTURE(qStar.beta[0UL], qStar.alpha[0UL], qStar.alpha[1UL], qStar.alpha[2UL]);
+        const Vec3 target = tipAt(qStar);
 
-        // Target tip from FK.
-        CTR probe = testing::makeReferenceRobot();
-        bvp_type guessProbe{};
-        REQUIRE(probe.actuate(qStar, guessProbe));
-        const auto target = probe.tipPosition();
-
-        // Solve IK from home.
         CTR robot = testing::makeReferenceRobot();
-        bvp_type guess{};
-        REQUIRE(robot.actuate(testing::kHomeConfig, guess));
+        REQUIRE(robot.actuate(testing::kHomeConfig));
 
-        const IKResult ik = robot.solveIK(target, kPosTol, guess);
+        const IKResult ik = robot.solveIK(target, kPosTol);
         CAPTURE(ik.positionError, ik.iterations);
         CHECK(ik.converged);
         CHECK(ik.positionError <= kPosTol);
         CHECK(ik.iterations <= 30UL);
 
         // The returned state is self-consistent.
-        CHECK(testing::maxAbsDiff(robot.tipPosition(), target) <= kPosTol * 2.0);
+        CHECK(robot.hasSolution());
+        CHECK(testing::maxAbsDiff(testing::tipOf(robot), target) <= kPosTol * 2.0);
         CHECK(robot.configuration() == ik.q);
 
         totalIterations += ik.iterations;
@@ -130,87 +116,73 @@ TEST_CASE("IK: FK -> IK -> FK round trips", "[regression][ik]")
 
 TEST_CASE("IK: reachable target requiring a large telescoping excursion", "[regression][ik]")
 {
-    // The round trips above all keep β within 10 mm of home, so they never
-    // exercise a long β travel — nor the telescoping limits that bound it.
-    // This target (the demo's) needs 25/30/45 mm of β and drives the iterate
-    // onto the tube-clearance face, where a naive per-coordinate clamp against
-    // the neighbours' pre-step β deadlocks: β₁ cannot advance until β₂ has and
-    // vice versa. That crawl left the tip 1.2 mm out after 500 iterations.
-    const blaze::StaticVector<double, 6UL> qStar = {
-        -95.0e-3, -70.0e-3, -35.0e-3, 0.0, math::deg2Rad(60.0), math::deg2Rad(-75.0)};
-
-    CTR probe = testing::makeReferenceRobot();
-    bvp_type guessProbe{};
-    REQUIRE(probe.actuate(qStar, guessProbe)); // the target is reachable by construction
-    const auto target = probe.tipPosition();
+    // Needs 25/30/45 mm of β and drives the iterate onto the tube-clearance
+    // face, where a naive per-coordinate clamp against the neighbours'
+    // pre-step β deadlocks (β₁ cannot advance until β₂ has, and vice versa).
+    const JointConfig qStar{.beta = {-95.0e-3, -70.0e-3, -35.0e-3}, .alpha = {0.0, deg2rad(60.0), deg2rad(-75.0)}};
+    const Vec3 target = tipAt(qStar);
 
     CTR robot = testing::makeReferenceRobot();
-    bvp_type guess{};
-    REQUIRE(robot.actuate(testing::kHomeConfig, guess));
+    REQUIRE(robot.actuate(testing::kHomeConfig));
 
-    const IKResult ik = robot.solveIK(target, kPosTol, guess);
+    const IKOptions options{};
+    const IKResult ik = robot.solveIK(target, kPosTol, options);
     CAPTURE(ik.positionError, ik.iterations);
     CHECK(ik.converged);
     CHECK(ik.positionError <= kPosTol);
-    CHECK(testing::maxAbsDiff(robot.tipPosition(), target) <= kPosTol * 2.0);
+    CHECK(testing::maxAbsDiff(testing::tipOf(robot), target) <= kPosTol * 2.0);
+    CHECK(ik.iterations <= 60UL); // the deadlock burned every iteration it was given
 
-    // A real budget, not just "under the cap": the deadlock burned every
-    // iteration it was given, so a generous-but-finite bound still catches a
-    // convergence-rate regression.
-    CHECK(ik.iterations <= 60UL);
-
-    // The returned configuration must satisfy the telescoping limits. The old
-    // per-coordinate clamp could violate them outright — when two tubes moved
-    // in the same step, each was bounded by the other's stale value, so the
-    // pair could close past the clearance.
-    constexpr double kClr = 5.0e-3; // must match the clearance used by solveIK
-    constexpr double kSlop = 1.0e-9;
-    const auto &q = ik.q;
-    CAPTURE(q[0UL], q[1UL], q[2UL]);
-    CHECK(q[1UL] - q[0UL] >= kClr - kSlop);
-    CHECK(q[2UL] - q[1UL] >= kClr - kSlop);
-    for (std::size_t i = 0UL; i < NUM_TUBES; ++i)
-        CHECK(q[i] >= -robot.tubes()[i].getStraightLen() - kSlop);
-    // Inner tubes must reach at least as far as the ones outside them.
-    const auto &tubes = robot.tubes();
-    CHECK(tubes[0UL].getTubeLength() + q[0UL] >= tubes[1UL].getTubeLength() + q[1UL] - kSlop);
-    CHECK(tubes[1UL].getTubeLength() + q[1UL] >= tubes[2UL].getTubeLength() + q[2UL] - kSlop);
+    // The returned configuration satisfies the telescoping limits.
+    const detail::TelescopicLimits limits(robot.tubes(), options.tubeClearance);
+    CAPTURE(ik.q.beta[0UL], ik.q.beta[1UL], ik.q.beta[2UL]);
+    CHECK(limits.contains(ik.q.beta));
+    CHECK(ik.q.beta[1UL] - ik.q.beta[0UL] >= options.tubeClearance - 1e-9);
+    CHECK(ik.q.beta[2UL] - ik.q.beta[1UL] >= options.tubeClearance - 1e-9);
 }
 
 TEST_CASE("IK: unreachable target reports failure honestly", "[regression][ik]")
 {
     CTR robot = testing::makeReferenceRobot();
-    bvp_type guess{};
-    REQUIRE(robot.actuate(testing::kHomeConfig, guess));
+    REQUIRE(robot.actuate(testing::kHomeConfig));
 
-    // Far outside the workspace (backbone is at most 0.13 m long).
-    const blaze::StaticVector<double, 3UL> unreachable = {0.0, 0.0, 0.5};
-
-    const IKResult ik = robot.solveIK(unreachable, kPosTol, guess);
-    CHECK_FALSE(ik.converged);
+    // Far outside the workspace (the backbone is at most 0.13 m long).
+    const IKResult ik = robot.solveIK({0.0, 0.0, 0.5}, kPosTol);
+    CHECK_FALSE(ik);
     CHECK(std::isfinite(ik.positionError));
-    CHECK(ik.positionError > 0.3); // cannot get closer than ~0.37 m
-    CHECK(blaze::isfinite(robot.tipPosition()));
+    CHECK(ik.positionError > 0.3);
 
     // The object is left in a consistent, converged FK state.
     CHECK(ik.lastBVPStatus == SolverStatus::Converged);
+    CHECK(robot.hasSolution());
+    CHECK(blaze::isfinite(testing::tipOf(robot)));
 }
 
 TEST_CASE("IK: repeated solves warm-start and remain stable", "[regression][ik]")
 {
-    // Track a short sequence of nearby targets (2 mm apart) — the tracking
-    // use-case that motivates warm starts.
     CTR robot = testing::makeReferenceRobot();
-    bvp_type guess{};
-    REQUIRE(robot.actuate(testing::kHomeConfig, guess));
+    REQUIRE(robot.actuate(testing::kHomeConfig));
 
-    blaze::StaticVector<double, 3UL> target = robot.tipPosition();
+    Vec3 target = testing::tipOf(robot);
     for (std::size_t i = 1UL; i <= 5UL; ++i)
     {
         target[1UL] += 2.0e-3;
-        const IKResult ik = robot.solveIK(target, kPosTol, guess);
+        const IKResult ik = robot.solveIK(target, kPosTol);
         CAPTURE(i, ik.positionError, ik.iterations);
         CHECK(ik.converged);
         CHECK(ik.iterations <= 10UL);
     }
+}
+
+TEST_CASE("IK: a larger tube clearance is respected", "[regression][ik]")
+{
+    CTR robot = testing::makeReferenceRobot();
+    REQUIRE(robot.actuate(testing::kHomeConfig));
+
+    // Pull the target in a direction that wants β₁ and β₂ to converge.
+    const Vec3 target = tipAt({.beta = {-95.0e-3, -90.0e-3, -80.0e-3}, .alpha = {0.0, 0.0, 0.0}});
+    IKOptions options;
+    options.tubeClearance = 15.0e-3;
+    const IKResult ik = robot.solveIK(target, kPosTol, options);
+    CHECK(detail::TelescopicLimits(robot.tubes(), options.tubeClearance).contains(ik.q.beta));
 }
