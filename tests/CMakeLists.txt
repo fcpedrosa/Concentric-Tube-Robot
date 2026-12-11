@@ -18,14 +18,19 @@ include(Catch)
 
 # ── Unit tests: fast, no ODE integration beyond single FK solves ─────────────
 add_executable(ctr_unit_tests
-    unit/test_tube.cpp
-    unit/test_segment.cpp
+    unit/test_backbone_ode.cpp
+    unit/test_ctr_api.cpp
+    unit/test_linear_algebra.cpp
     unit/test_math.cpp
-    unit/test_ctr_semantics.cpp
+    unit/test_root_finders.cpp
+    unit/test_segmentation.cpp
+    unit/test_telescopic_limits.cpp
+    unit/test_tube.cpp
 )
 target_link_libraries(ctr_unit_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain)
 ctr_apply_project_settings(ctr_unit_tests)
-target_include_directories(ctr_unit_tests PRIVATE support)
+# Tests may include private headers (src/detail) to exercise internals.
+target_include_directories(ctr_unit_tests PRIVATE support ${PROJECT_SOURCE_DIR}/src)
 catch_discover_tests(ctr_unit_tests PROPERTIES LABELS "unit")
 
 # ── Regression tests: analytic anchors, golden values, IK, solvers ───────────
@@ -37,7 +42,8 @@ add_executable(ctr_regression_tests
 )
 target_link_libraries(ctr_regression_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain)
 ctr_apply_project_settings(ctr_regression_tests)
-target_include_directories(ctr_regression_tests PRIVATE support)
+# Tests may include private headers (src/detail) to exercise internals.
+target_include_directories(ctr_regression_tests PRIVATE support ${PROJECT_SOURCE_DIR}/src)
 catch_discover_tests(ctr_regression_tests PROPERTIES LABELS "regression" TIMEOUT 300)
 
 # ── Slow tests: convergence studies etc. (excluded from quick runs via -LE slow)
@@ -46,5 +52,6 @@ add_executable(ctr_slow_tests
 )
 target_link_libraries(ctr_slow_tests PRIVATE ctr::kinematics Catch2::Catch2WithMain)
 ctr_apply_project_settings(ctr_slow_tests)
-target_include_directories(ctr_slow_tests PRIVATE support)
+# Tests may include private headers (src/detail) to exercise internals.
+target_include_directories(ctr_slow_tests PRIVATE support ${PROJECT_SOURCE_DIR}/src)
 catch_discover_tests(ctr_slow_tests PROPERTIES LABELS "slow" TIMEOUT 900)

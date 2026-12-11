@@ -1,106 +1,70 @@
-// Demonstrates the intended API usage of the CTR kinematics library:
-// construct three tubes, assemble a robot, run forward kinematics (FK),
-// then drive the tip to a Cartesian target with inverse kinematics (IK).
+// Demonstrates the intended use of the CTR kinematics library: build three
+// tubes, assemble a robot, solve the forward kinematics (FK), then steer the
+// tip to a Cartesian target with the inverse kinematics (IK).
+
+#include <ctr/CTR.hpp>
 
 #include <chrono>
 #include <iostream>
-#include "ctr/CTR.hpp"
-#include "ctr/detail/mathOperations.hpp"
 
 int main()
 {
     using namespace ctr;
+    using Clock = std::chrono::steady_clock;
 
-    //  # # # # # # # # ---- Properties of Nitinol Tubes ---- # # # # # # # #
-    // Young's modulus [Pa]
-    constexpr double E = 65.00E9;
-    // Poisson's ratio
-    constexpr double nu = 0.32;
-    // Shear modulus [Pa]
-    constexpr double G = E / (2.00 * (1.00 + nu));
+    // ── Material: superelastic Nitinol ──────────────────────────────────────
+    constexpr double E = 65.0e9;                            // Young's modulus [Pa]
+    constexpr double G = shearModulusFromPoisson(E, 0.32);  // shear modulus [Pa]
 
-    // Precurvature radii for the tubes [m]
-    constexpr double R1 = 40.000E-3; // (4 cm curvature radius)
-    constexpr double R2 = 100.00E-3; // (10 cm curvature radius)
-    constexpr double R3 = 140.00E-3; // (14 cm curvature radius)
-
-    // # # # # # ---- The three component tubes, innermost first ---- # # # # #
-    // All quantities SI: meters, Pascals, 1/m.
-    std::array<Tube, NUM_TUBES> tubes = {
-        Tube{{.OD = 0.92E-3,
-              .ID = 0.80E-3,
-              .E = E,
-              .G = G,
-              .ls = 190.00E-3,
-              .lc = 60.00E-3,
-              .u_ast = {1.00 / R1, 0.00, 0.00}}}, // innermost tube
-        Tube{{.OD = 1.10E-3,
-              .ID = 0.97E-3,
-              .E = E,
-              .G = G,
-              .ls = 120.00E-3,
-              .lc = 80.00E-3,
-              .u_ast = {1.00 / R2, 0.00, 0.00}}}, // intermediate tube
-        Tube{{.OD = 1.40E-3,
-              .ID = 1.20E-3,
-              .E = E,
-              .G = G,
-              .ls = 90.00E-3,
-              .lc = 40.00E-3,
-              .u_ast = {1.00 / R3, 0.00, 0.00}}}, // outermost tube
+    // ── The three tubes, innermost first (SI units: m, Pa, 1/m) ─────────────
+    TubeSet tubes = {
+        Tube{{.outerDiameter = 0.92e-3, .innerDiameter = 0.80e-3, .youngsModulus = E, .shearModulus = G,
+              .straightLength = 190.0e-3, .curvedLength = 60.0e-3, .precurvature = {1.0 / 40.0e-3, 0.0}}},
+        Tube{{.outerDiameter = 1.10e-3, .innerDiameter = 0.97e-3, .youngsModulus = E, .shearModulus = G,
+              .straightLength = 120.0e-3, .curvedLength = 80.0e-3, .precurvature = {1.0 / 100.0e-3, 0.0}}},
+        Tube{{.outerDiameter = 1.40e-3, .innerDiameter = 1.20e-3, .youngsModulus = E, .shearModulus = G,
+              .straightLength = 90.0e-3, .curvedLength = 40.0e-3, .precurvature = {1.0 / 140.0e-3, 0.0}}},
     };
 
-    // initial joint actuation values "home position" - q = [beta | alpha]
-    const blaze::StaticVector<double, 6UL> q_0 = {-120.00E-3, -100.00E-3, -80.00E-3, // beta [m]
-                                                  0.00,       0.00,       0.00};     // alpha [rad]
+    // ── Home configuration: β retractions [m], α rotations [rad] ────────────
+    const JointConfig home{.beta = {-120.0e-3, -100.0e-3, -80.0e-3}, .alpha = {0.0, 0.0, 0.0}};
 
-    // BVP tolerance and IK position tolerance (0.5 mm)
-    constexpr double Tol = 1.00E-6;
-    constexpr double pos_tol = 5.00E-4;
+    CTR robot(std::move(tubes), home, {.bvpTolerance = 1.0e-6});
 
-    // # # # # # ---- Instantiating the CTR object ---- # # # # #
-    CTR robot(tubes, q_0, Tol, RootFindingMethod::ModifiedNewtonRaphson);
+    // ── Forward kinematics ──────────────────────────────────────────────────
+    auto start = Clock::now();
+    const FKResult fk = robot.actuate(home);
+    const auto fkMicros = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
 
-    // initial guess for the BVP (zero: cold start)
-    bvp_type initGuess;
+    if (!fk)
+    {
+        std::cerr << "FK failed (residual " << fk.residual << ")\n";
+        return 1;
+    }
+    std::cout << "FK converged in " << fkMicros << " us (" << fk.iterations << " iterations, residual "
+              << fk.residual << ").\nTip position [m]: " << blaze::trans(*robot.tipPosition());
 
-    // ************************ Forward kinematics ************************
-    auto start = std::chrono::high_resolution_clock::now();
-    const FKResult fk = robot.actuate(q_0, initGuess);
-    auto finish = std::chrono::high_resolution_clock::now();
+    // ── Inverse kinematics ──────────────────────────────────────────────────
+    // A verified-reachable target: the tip of FK at a reference configuration.
+    const JointConfig reference{.beta = {-95.0e-3, -70.0e-3, -35.0e-3},
+                                .alpha = {0.0, deg2rad(60.0), deg2rad(-75.0)}};
+    CTR probe = robot; // an independent copy
+    if (!probe.actuate(reference))
+        return 1;
+    const Vec3 target = *probe.tipPosition();
 
-    const auto fk_us = std::chrono::duration_cast<std::chrono::microseconds>(finish - start).count();
-    std::cout << "FK " << (fk ? "converged" : "FAILED to converge") << " in " << fk_us << " us (" << fk.iterations
-              << " iterations, residual " << fk.residual << ").\n"
-              << "Tip position [m]: " << blaze::trans(robot.tipPosition()) << std::endl;
+    constexpr double positionTolerance = 0.5e-3; // [m]
+    start = Clock::now();
+    const IKResult ik = robot.solveIK(target, positionTolerance);
+    const auto ikMillis = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
 
-    // ************************ Inverse kinematics ************************
-    // Build a verified-reachable target: run FK at a reference configuration,
-    // take its tip position, then return to the home configuration and ask IK
-    // to steer the tip back to that target.
-    blaze::StaticVector<double, 6UL> q_ref = q_0;
-    q_ref[0UL] += 0.025; // beta [m]
-    q_ref[1UL] += 0.030;
-    q_ref[2UL] += 0.045;
-    q_ref[4UL] = math::deg2Rad(60.0);
-    q_ref[5UL] = math::deg2Rad(-75.0);
-    std::ignore = robot.actuate(q_ref, initGuess);
-    const blaze::StaticVector<double, 3UL> target = robot.tipPosition();
-    std::ignore = robot.actuate(q_0, initGuess); // back to home
-
-    start = std::chrono::high_resolution_clock::now();
-    const IKResult ik = robot.solveIK(target, pos_tol, initGuess);
-    finish = std::chrono::high_resolution_clock::now();
-
-    const auto ik_ms = std::chrono::duration_cast<std::chrono::milliseconds>(finish - start).count();
-    std::cout << "IK " << (ik ? "reached the target" : "FAILED to reach the target") << " in " << ik_ms << " ms ("
+    std::cout << "\nIK " << (ik ? "reached" : "did NOT reach") << " the target in " << ikMillis << " ms ("
               << ik.iterations << " iterations).\n"
-              << std::endl;
+              << "Target [m]:            " << blaze::trans(target)
+              << "Tip position [m]:      " << blaze::trans(robot.backbone().tip())
+              << "Joint values β [m]:    " << blaze::trans(ik.q.beta)
+              << "Joint values α [rad]:  " << blaze::trans(ik.q.alpha) << "Position error [mm]:   "
+              << ik.positionError * 1.0e3 << '\n';
 
-    std::cout << "Target [m]:       " << blaze::trans(target)
-              << "Tip position [m]: " << blaze::trans(robot.tipPosition())
-              << "Joint values (IK solution): " << blaze::trans(ik.q) << "Position error: " << ik.positionError * 1.00E3
-              << " [mm]" << std::endl;
-
-    return (fk && ik) ? 0 : 1;
+    return ik ? 0 : 1;
 }

@@ -1,47 +1,34 @@
-#include "ctr/ODESystem.hpp"
+#include "detail/BackboneOde.hpp"
 
 #include <cmath>
 
-namespace ctr
+namespace ctr::detail
 {
 
-// default constructor
-ODESystem::ODESystem() : m_u_ast_x(0.0), m_u_ast_y(0.0), m_GJ(0.0), m_EIoverGJ(0.0), m_EIux(0.0), m_EIuy(0.0), m_f(0.0)
+BackboneOde::BackboneOde(const SegmentProperties &segment, const Vec3 &force) noexcept
+    : m_f(force), m_hasForce(blaze::sqrNorm(force) != 0.0)
 {
-}
-
-void ODESystem::setEquationParameters(const Segment &seg, std::size_t segIdx,
-                                      const blaze::StaticVector<double, 3UL> &force)
-{
-    const auto &EI = seg.get_EI();
-    const auto &GJ = seg.get_GJ();
-    const auto &U_x = seg.get_U_x();
-    const auto &U_y = seg.get_U_y();
-
     double sumEI = 0.0;
     for (std::size_t i = 0UL; i < NUM_TUBES; ++i)
     {
-        const double ei = EI(i, segIdx);
-        const double gj = GJ(i, segIdx);
-        m_u_ast_x[i] = U_x(i, segIdx);
-        m_u_ast_y[i] = U_y(i, segIdx);
+        const double ei = segment.EI[i];
+        const double gj = segment.GJ[i];
+        m_ux[i] = segment.precurvatureX[i];
+        m_uy[i] = segment.precurvatureY[i];
         m_GJ[i] = gj;
         m_EIoverGJ[i] = (gj != 0.0) ? ei / gj : 0.0;
-        m_EIux[i] = ei * m_u_ast_x[i];
-        m_EIuy[i] = ei * m_u_ast_y[i];
+        m_EIux[i] = ei * m_ux[i];
+        m_EIuy[i] = ei * m_uy[i];
         sumEI += ei;
     }
-    // At least tube 1 is present in every segment, so sumEI > 0.
+    // The innermost tube is present in every segment, so sumEI > 0.
     m_invSumEI = 1.0 / sumEI;
-
-    m_f = force;
-    m_hasForce = (blaze::sqrNorm(force) != 0.0);
 }
 
 // Cosserat-model ODE right-hand side for a three-tube CTR (Rucker, Jones &
 // Webster, IEEE T-RO 2010), written in scalar form: evaluated four times per
 // integration step, so no matrix temporaries are constructed here.
-void ODESystem::operator()(const state_type &y, state_type &dyds, const double /*s*/) const noexcept
+void BackboneOde::operator()(const State &y, State &dyds, const double /*s*/) const noexcept
 {
     using namespace StateIdx;
 
@@ -71,9 +58,9 @@ void ODESystem::operator()(const state_type &y, state_type &dyds, const double /
     // Torsional curvature rates u'zᵢ = (EIᵢ/GJᵢ)(uₓᵢ·u*ᵧᵢ − uᵧᵢ·u*ₓᵢ) and twist
     // rates θ'ᵢ = uzᵢ − uz₁ (identically 0 for tube 1 and for absent tubes,
     // whose m_EIoverGJ and m_GJ are 0).
-    dyds[UZ_1] = m_EIoverGJ[0UL] * (u1x * m_u_ast_y[0UL] - u1y * m_u_ast_x[0UL]);
-    dyds[UZ_2] = m_EIoverGJ[1UL] * (u2x * m_u_ast_y[1UL] - u2y * m_u_ast_x[1UL]);
-    dyds[UZ_3] = m_EIoverGJ[2UL] * (u3x * m_u_ast_y[2UL] - u3y * m_u_ast_x[2UL]);
+    dyds[UZ_1] = m_EIoverGJ[0UL] * (u1x * m_uy[0UL] - u1y * m_ux[0UL]);
+    dyds[UZ_2] = m_EIoverGJ[1UL] * (u2x * m_uy[1UL] - u2y * m_ux[1UL]);
+    dyds[UZ_3] = m_EIoverGJ[2UL] * (u3x * m_uy[2UL] - u3y * m_ux[2UL]);
     dyds[THETA_1] = 0.0;
     dyds[THETA_2] = (m_GJ[1UL] != 0.0) ? (y[UZ_2] - y[UZ_1]) : 0.0;
     dyds[THETA_3] = (m_GJ[2UL] != 0.0) ? (y[UZ_3] - y[UZ_1]) : 0.0;
@@ -84,7 +71,7 @@ void ODESystem::operator()(const state_type &y, state_type &dyds, const double /
 
     // Quaternion h = [w, x, y, z] of the tube-1 body frame.
     const double hw = y[QUAT_W], hx = y[QUAT_X], hy = y[QUAT_Y], hz = y[QUAT_Z];
-    // Same self-normalizing scale as math::getSO3 (absorbs quaternion drift).
+    // Same self-normalizing scale as rotationFromQuaternion (absorbs quaternion drift).
     const double scale = 2.0 / (hw * hw + hx * hx + hy * hy + hz * hz);
 
     if (m_hasForce)
@@ -125,4 +112,4 @@ void ODESystem::operator()(const state_type &y, state_type &dyds, const double /
     dyds[QUAT_Z] = 0.5 * (u1z * hw + u1y * hx - u1x * hy);
 }
 
-} // namespace ctr
+} // namespace ctr::detail

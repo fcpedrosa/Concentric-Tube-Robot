@@ -1,69 +1,50 @@
 #include "ctr/Tube.hpp"
+
+#include <cmath>
+#include <numbers>
 #include <stdexcept>
 
 namespace ctr
 {
 
-// ─── Constructor ──────────────────────────────────────────────────────────────
-
-Tube::Tube(const TubeParams &p) : m_OD(p.OD), m_ID(p.ID), m_E(p.E), m_G(p.G), m_ls(p.ls), m_lc(p.lc), m_u_ast(p.u_ast)
+namespace
 {
-    // Construction is a cold path — validate unconditionally (also in Release).
-    if (!(p.ID > 0.0))
-        throw std::invalid_argument("Tube: inner diameter must be positive");
-    if (!(p.OD > p.ID))
-        throw std::invalid_argument("Tube: outer diameter must exceed inner diameter");
-    if (!(p.E > 0.0))
-        throw std::invalid_argument("Tube: Young's modulus must be positive");
-    if (!(p.G > 0.0))
-        throw std::invalid_argument("Tube: shear modulus must be positive");
-    if (!(p.ls >= 0.0) || !(p.lc >= 0.0) || !(p.ls + p.lc > 0.0))
-        throw std::invalid_argument("Tube: section lengths must be non-negative with positive total");
+
+/// OD⁴ − ID⁴, the geometric factor shared by both stiffness formulas.
+[[nodiscard]] double annulusFactor(const TubeParams &p) noexcept
+{
+    const double od2 = p.outerDiameter * p.outerDiameter;
+    const double id2 = p.innerDiameter * p.innerDiameter;
+    return od2 * od2 - id2 * id2;
 }
 
-// ─── Getters ─────────────────────────────────────────────────────────────────
-
-TubeParams Tube::parameters() const noexcept
+/// Validates the parameters (a cold path, so always checked, Release included).
+const TubeParams &validated(const TubeParams &p)
 {
-    return {m_OD, m_ID, m_E, m_G, m_ls, m_lc, m_u_ast};
+    // Written as !(valid) so that NaNs fail every test.
+    if (!(p.innerDiameter > 0.0))
+        throw std::invalid_argument("ctr::Tube: inner diameter must be positive");
+    if (!(p.outerDiameter > p.innerDiameter) || !std::isfinite(p.outerDiameter))
+        throw std::invalid_argument("ctr::Tube: outer diameter must be finite and exceed the inner diameter");
+    if (!(p.youngsModulus > 0.0) || !std::isfinite(p.youngsModulus))
+        throw std::invalid_argument("ctr::Tube: Young's modulus must be positive and finite");
+    if (!(p.shearModulus > 0.0) || !std::isfinite(p.shearModulus))
+        throw std::invalid_argument("ctr::Tube: shear modulus must be positive and finite");
+    if (!(p.straightLength >= 0.0) || !(p.curvedLength >= 0.0) || !(p.straightLength + p.curvedLength > 0.0) ||
+        !std::isfinite(p.straightLength + p.curvedLength))
+        throw std::invalid_argument("ctr::Tube: section lengths must be finite and non-negative, with a positive sum");
+    if (!blaze::isfinite(p.precurvature))
+        throw std::invalid_argument("ctr::Tube: pre-curvature must be finite");
+    return p;
 }
 
-double Tube::getTubeLength() const noexcept
-{
-    return m_ls + m_lc;
-}
+} // namespace
 
-double Tube::getStraightLen() const noexcept
+Tube::Tube(const TubeParams &params)
+    : m_params(validated(params)),
+      m_bendingStiffness(params.youngsModulus * (std::numbers::pi / 64.0) * annulusFactor(params)),
+      m_torsionalStiffness(params.shearModulus * (std::numbers::pi / 32.0) * annulusFactor(params))
 {
-    return m_ls;
-}
-
-double Tube::getCurvLen() const noexcept
-{
-    return m_lc;
-}
-
-blaze::StaticVector<double, 3UL> Tube::get_u_ast() const noexcept
-{
-    return m_u_ast;
-}
-
-double Tube::get_u_ast(std::size_t id) const noexcept
-{
-    return m_u_ast[id];
-}
-
-double Tube::getK(Stiffness s) const noexcept
-{
-    const double csf = crossSectionFactor();
-    switch (s)
-    {
-    case Stiffness::Bending:
-        return m_E * pi_64 * csf;
-    case Stiffness::Torsion:
-        return m_G * pi_32 * csf;
-    }
-    return 0.0; // unreachable — satisfies compiler
 }
 
 } // namespace ctr

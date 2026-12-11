@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
 
 project(ctr_kinematics
-    VERSION 3.0.0
+    VERSION 4.0.0
     DESCRIPTION "Cosserat-rod kinematics for three-tube concentric tube robots"
     HOMEPAGE_URL "https://github.com/fcpedrosa/Concentric-Tube-Robot"
     LANGUAGES CXX)
