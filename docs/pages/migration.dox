@@ -1,0 +1,54 @@
+/**
+@page migration Migrating from version 3
+
+Version 4 redesigns the public API. Numerical results are unchanged: the
+golden forward-kinematics regression values pass at the original
+tolerances.
+
+@section mig_robot Robot and kinematics
+
+| Version 3 | Version 4 |
+|-----------|-----------|
+| `blaze::StaticVector<double, 6UL> q` (β at 0–2, α at 3–5) | ctr::JointConfig `{.beta, .alpha}`; JointConfig::toVector / fromVector for the flat form |
+| `CTR(tubes, q, tol, method)` | `CTR(tubes, q, SolverSettings{.bvpTolerance = tol, .method = method})` |
+| `bvp_type guess{}; robot.actuate(q, guess)` | `robot.actuate(q)`; the robot keeps its own warm start |
+| explicit seed through `guess` | `robot.actuate(q, seed)`, CTR::resetWarmStart, CTR::warmStart |
+| `robot.solveIK(target, tol, guess, opts)` | `robot.solveIK(target, tol, opts)` |
+| `robot.kinematicJacobian(guess)` (non-const, `Mat<3,6>`) | `robot.kinematicJacobian()` (const, `std::expected<Mat<3,6>, KinematicsError>`) |
+| `robot.tipPosition()` (zero before the first solve) | `robot.tipPosition()` → `std::optional<Vec3>` |
+| `backboneShape()`, `tubeShapes()`, `states()`, `arcLengthSamples()`, `distalEnds()` | `robot.backbone()`: Backbone::positions, tubeShape(i), states, arcLengths, distalEnds |
+| `setDistalForce(f)`, `setDistalMoment(m)` | `setDistalLoad({.force = f, .moment = m})` |
+| `setBVPMethod(m)`, `setIntegrationStep(ds)` (clamped) | `setSolverSettings({...})` (validated: throws) |
+| `configuration()` → 6-vector, `beta()` | `configuration()` → `const JointConfig&` (`.beta`) |
+| `tolerance()`, `integrationStep()` | `solverSettings().bvpTolerance`, `.integrationStep` |
+| `setTube(idx, tube)` (unchecked) | `setTube(idx, tube)`: `std::out_of_range` / `std::invalid_argument` (nesting) |
+| `IKResult::q` (6-vector) | `IKResult::q` (JointConfig) |
+| hard-coded 5 mm tube clearance in IK | IKOptions::tubeClearance |
+
+@section mig_tube Tubes
+
+| Version 3 | Version 4 |
+|-----------|-----------|
+| `TubeParams{.OD, .ID, .E, .G, .ls, .lc, .u_ast = {ux, uy, 0}}` | `TubeParams{.outerDiameter, .innerDiameter, .youngsModulus, .shearModulus, .straightLength, .curvedLength, .precurvature = {ux, uy}}` |
+| `getK(Stiffness::Bending)`, `getK(Stiffness::Torsion)` | `bendingStiffness()`, `torsionalStiffness()` |
+| `getTubeLength()`, `getStraightLen()`, `getCurvLen()` | `length()`, `straightLength()`, `curvedLength()` |
+| `get_u_ast()`, `get_u_ast(i)` | `precurvature()` (a Vec2) |
+| — | ctr::shearModulusFromPoisson |
+
+@section mig_types Types and helpers
+
+| Version 3 | Version 4 |
+|-----------|-----------|
+| `state_type`, `bvp_type`, `BVP_DIM` | ctr::State, ctr::ShootingVector, ctr::SHOOTING_DIM |
+| `std::array<Tube, NUM_TUBES>` | ctr::TubeSet (same type) |
+| `ctr::math::deg2Rad`, `ctr::math::wrapToPi` (`ctr/detail/mathOperations.hpp`) | ctr::deg2rad, ctr::rad2deg, ctr::wrapToPi (`ctr/Angles.hpp`) |
+| `ctr/Segment.hpp`, `ctr/ODESystem.hpp` (public "advanced API") | private implementation details, no longer installed |
+| — | ctr::SolverStatus::Stalled: the solver stopped at a non-root local minimum (previously sometimes misreported as converged) |
+
+@section mig_build Build
+
+- The package is `find_package(ctr_kinematics 4 CONFIG)`. Consumers no
+  longer need Boost.
+- `BUILD_SHARED_LIBS=ON` builds a shared library (`libctr_kinematics.so.4`).
+- The source tree moved from `ctr_library/{include,src}` to `include/` and `src/`.
+*/
