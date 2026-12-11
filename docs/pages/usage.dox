@@ -6,11 +6,10 @@ This page walks through the library task by task. Every snippet assumes
 @code{.cpp}
 #include <ctr/CTR.hpp>
 using namespace ctr;
-using Vec3 = blaze::StaticVector<double, 3UL>;
-using Vec6 = blaze::StaticVector<double, 6UL>;
 @endcode
 
-and SI units throughout (see @ref conventions). A complete program is in the
+and SI units throughout (see @ref conventions). ctr::Vec3, ctr::Vec6 and
+ctr::Mat are Blaze fixed-size types. A complete program is the
 @ref fk_ik_demo.cpp "fk_ik_demo.cpp" example.
 
 @tableofcontents
@@ -18,98 +17,109 @@ and SI units throughout (see @ref conventions). A complete program is in the
 @section usage_tubes 1. Describing the tubes
 
 Each tube is a ctr::Tube built from a ctr::TubeParams aggregate. A tube is a
-straight *transmission* section of length `ls` (at the actuator), followed
-by a *curved* section of length `lc` with constant pre-curvature `u_ast`:
+straight *transmission* section (at the actuator) followed by a *curved*
+section with constant pre-curvature:
 
-| Field   | Meaning                                    | Unit |
-|---------|--------------------------------------------|------|
-| `OD`, `ID` | outer / inner diameter                  | m    |
-| `E`, `G`   | Young's / shear modulus (Nitinol: ≈ 50–80 GPa, G = E / (2(1+ν))) | Pa |
-| `ls`    | straight-section length                    | m    |
-| `lc`    | curved-section length                      | m    |
-| `u_ast` | pre-curvature in the tube's body frame; `{1/R, 0, 0}` for a planar arc of radius R | 1/m |
+| Field            | Meaning                                         | Unit |
+|------------------|-------------------------------------------------|------|
+| `outerDiameter`, `innerDiameter` | tube cross-section              | m    |
+| `youngsModulus`, `shearModulus`  | material (Nitinol: E ≈ 50–80 GPa; ctr::shearModulusFromPoisson) | Pa |
+| `straightLength` | length of the straight section                  | m    |
+| `curvedLength`   | length of the pre-curved section                | m    |
+| `precurvature`   | (u*ₓ, u*ᵧ) in the tube's body frame; `{1/R, 0}` for a planar arc of radius R | 1/m |
 
 @code{.cpp}
-constexpr double E = 65e9, nu = 0.32, G = E / (2.0 * (1.0 + nu));
-std::array<Tube, NUM_TUBES> tubes = {
-    Tube{{.OD = 0.92e-3, .ID = 0.80e-3, .E = E, .G = G,
-          .ls = 190e-3, .lc = 60e-3, .u_ast = {1.0 / 0.040, 0.0, 0.0}}},  // innermost
-    Tube{{.OD = 1.10e-3, .ID = 0.97e-3, .E = E, .G = G,
-          .ls = 120e-3, .lc = 80e-3, .u_ast = {1.0 / 0.100, 0.0, 0.0}}},
-    Tube{{.OD = 1.40e-3, .ID = 1.20e-3, .E = E, .G = G,
-          .ls = 90e-3,  .lc = 40e-3, .u_ast = {1.0 / 0.140, 0.0, 0.0}}},  // outermost
+constexpr double E = 65e9, G = shearModulusFromPoisson(E, 0.32);
+TubeSet tubes = {
+    Tube{{.outerDiameter = 0.92e-3, .innerDiameter = 0.80e-3, .youngsModulus = E, .shearModulus = G,
+          .straightLength = 190e-3, .curvedLength = 60e-3, .precurvature = {1.0 / 0.040, 0.0}}}, // innermost
+    Tube{{.outerDiameter = 1.10e-3, .innerDiameter = 0.97e-3, .youngsModulus = E, .shearModulus = G,
+          .straightLength = 120e-3, .curvedLength = 80e-3, .precurvature = {1.0 / 0.100, 0.0}}},
+    Tube{{.outerDiameter = 1.40e-3, .innerDiameter = 1.20e-3, .youngsModulus = E, .shearModulus = G,
+          .straightLength = 90e-3, .curvedLength = 40e-3, .precurvature = {1.0 / 0.140, 0.0}}}, // outermost
 };
 @endcode
 
-The order is always **innermost first**. Invalid geometry or material
-(e.g. `OD <= ID`, a non-positive modulus) throws `std::invalid_argument`
-from the Tube constructor, so a Tube that exists is always valid. Tubes are
-immutable: to change one, copy its Tube::parameters(), edit, rebuild, and
-hand it to CTR::setTube.
+Invalid geometry or material (e.g. an outer diameter that does not exceed the
+inner one, a non-positive modulus, a NaN) makes the Tube constructor throw
+`std::invalid_argument`, so every Tube that exists is valid. Tubes are
+immutable: to change one, copy its Tube::parameters(), edit the copy, build a
+new Tube and pass it to CTR::setTube.
 
 @section usage_robot 2. Creating a robot
 
 @code{.cpp}
-const Vec6 q0 = {-120e-3, -100e-3, -80e-3,  // β₁..β₃ [m], ≤ 0
-                 0.0, 0.0, 0.0};            // α₁..α₃ [rad]
-CTR robot(tubes, q0, 1e-6);                 // BVP tolerance
+const JointConfig home{.beta = {-120e-3, -100e-3, -80e-3},  // [m], ≤ 0
+                       .alpha = {0.0, 0.0, 0.0}};           // [rad]
+CTR robot(tubes, home);                                     // default SolverSettings
+CTR precise(tubes, home, {.bvpTolerance = 1e-8});           // or tuned ones
 @endcode
 
-The joint vector q = [β₁, β₂, β₃, α₁, α₂, α₃] holds each tube's retraction
-β (how far its base is pulled back; tube i then protrudes `L_i + β_i`) and
-its base rotation α. The tolerance applies to the non-dimensional BVP
-residual; `1e-6` is a good default. The constructor does **not** solve the
-kinematics — the tip and shapes are empty until the first CTR::actuate.
+ctr::JointConfig holds each tube's translation β (tube @e i then protrudes
+@f$L_i + \beta_i@f$ past the base) and its base rotation α. The constructor
+checks that the tubes nest (each tube's outer diameter fits inside the next
+tube's inner diameter) and that the ctr::SolverSettings are valid; otherwise
+it throws `std::invalid_argument`. It does **not** solve the kinematics:
+until the first CTR::actuate, CTR::hasSolution() is false and
+CTR::tipPosition() is empty.
 
 @section usage_fk 3. Forward kinematics
 
 @code{.cpp}
-bvp_type guess{};                           // zero = valid cold start
-const FKResult fk = robot.actuate(q0, guess);
+const FKResult fk = robot.actuate(home);
 if (!fk) {
-    // fk.status: MaxIterations or NumericalError; fk.residual: how far off
+    // fk.status: MaxIterations, Stalled or NumericalError; fk.residual: how far off
 }
-const Vec3 tip = robot.tipPosition();       // [m], base frame
+const std::optional<Vec3> tip = robot.tipPosition();  // engaged iff robot.hasSolution()
 @endcode
 
 CTR::actuate stores the configuration, solves the boundary value problem
-(see @ref model_bvp), and records the backbone. It never throws on
+(see @ref model_bvp) and records the shape. It never throws on
 non-convergence: the returned ctr::FKResult (convertible to `bool`) says what
-happened. Always check it before using the tip.
+happened.
 
 @subsection usage_warm Warm starting
 
-`guess` is an in/out argument: on return it holds the solved shooting vector
-(ctr::bvp_type). Passing it back on the next call — for a nearby
-configuration — warm-starts the solver, which then typically converges in
-one to three iterations instead of many. Keep one `bvp_type` per robot and
-thread it through every call; reset it to zero (`guess = 0.0;`) only after a
-large jump in configuration or a failed solve.
+The robot remembers the shooting vector of its last converged solve
+(CTR::warmStart) and starts the next solve from it. When you call actuate()
+for a sequence of nearby configurations, as in tracking, each solve then
+takes one to three iterations instead of many. A failed solve never
+overwrites the warm start. Two ways to override it:
+
+@code{.cpp}
+robot.actuate(q, ShootingVector{});   // one explicit cold start
+robot.resetWarmStart();               // all following solves start cold
+@endcode
+
+Changing a tube (CTR::setTube) resets the warm start automatically.
 
 @section usage_shapes 4. Reading the shape
 
-After a solve the robot exposes the result in several granularities:
+The result of the last solve is a ctr::Backbone, a self-contained snapshot:
 
 | Call | Returns |
 |------|---------|
-| CTR::tipPosition()      | tip position [m] |
-| CTR::backboneShape()    | backbone polyline, one point per integration step |
-| CTR::tubeShapes()       | one polyline per tube (each ends at its own distal end) |
-| CTR::distalEnds()       | arc length at which each tube ends [m] |
-| CTR::states(), CTR::arcLengthSamples() | full 15-dim ODE state at each sample (indexed by ctr::StateIdx) and its arc length |
+| CTR::tipPosition()            | tip position [m], or `std::nullopt` without a solution |
+| Backbone::tip(), Backbone::tipOrientation() | tip position [m] and unit quaternion |
+| Backbone::positions()         | backbone polyline, one point per sample |
+| Backbone::tubeShape(i)        | polyline of tube @e i (each ends at its own distal end) |
+| Backbone::distalEnds()        | arc length at which each tube ends [m] |
+| Backbone::states(), Backbone::arcLengths() | full ODE state at each sample (indexed by ctr::StateIdx) and its arc length |
+| Backbone::result(), Backbone::shootingVector() | the solve that produced it |
 
 @code{.cpp}
-const auto shapes = robot.tubeShapes();
+const Backbone &shape = robot.backbone();
 for (std::size_t i = 0; i < NUM_TUBES; ++i)
-    for (const Vec3 &p : shapes[i])
+    for (const Vec3 &p : shape.tubeShape(i))
         csv << i << ',' << p[0] << ',' << p[1] << ',' << p[2] << '\n';
 @endcode
 
-@image html Backbone.png "tubeShapes() plotted: tube 1 (blue), 2 (orange), 3 (green)" width=60%
+@image html Backbone.png "Backbone::tubeShape plotted: tube 1 (blue), 2 (orange), 3 (green)" width=60%
 
-The orientation along the backbone is available from states() via the
-quaternion components StateIdx::QUAT_W..QUAT_Z (tube 1's body frame; see
-@ref conv_frames). Shapes always describe the most recent actuate()/solveIK().
+CTR::backbone() returns the last computed shape whether or not the solve
+converged, which helps with debugging. Check Backbone::result(), or use
+CTR::hasSolution(), before trusting it. The reference is invalidated by the
+next actuate()/solveIK(); copy the Backbone to keep a shape.
 
 @section usage_ik 5. Inverse kinematics
 
@@ -117,10 +127,10 @@ CTR::solveIK finds a joint configuration that places the tip at a Cartesian
 target:
 
 @code{.cpp}
-const Vec3 target = {0.0, 0.03, 0.18};      // [m]
-const IKResult ik = robot.solveIK(target, 5e-4, guess);   // 0.5 mm tolerance
+const Vec3 target{0.0, 0.03, 0.18};                    // [m]
+const IKResult ik = robot.solveIK(target, 5e-4);       // 0.5 mm tolerance
 if (ik) {
-    use(ik.q);                              // robot is now actuated at ik.q
+    use(ik.q);                                         // robot is now actuated at ik.q
 } else {
     // ik.positionError: best distance achieved; ik.lastBVPStatus: last FK status
 }
@@ -128,28 +138,27 @@ if (ik) {
 
 Things to know:
 
-- **It starts from the robot's current configuration.** The last
-  actuate()/solveIK() (or CTR::setConfiguration) defines the initial point.
-  The method is local, so a nearby start matters for far targets.
-- **Success means the tip is really there**: ctr::IKResult::converged is
-  true only if `‖tip − target‖ ≤ posTol` at exit, never merely because the
-  last BVP converged.
-- **Results are always feasible and consistent**: the returned q satisfies
-  the telescoping limits (@ref conv_limits), and on return the robot is
-  actuated at IKResult::q, so tipPosition() and the shapes match it.
-- Typical cost: a few milliseconds for a fresh target; about 1 ms per 2 mm
-  step when tracking with a warm start.
+- **It starts from the robot's current configuration**, the last one set by
+  actuate(), solveIK() or CTR::setConfiguration(). The method is local, so a
+  nearby start matters for far targets.
+- **Success means the tip is really there.** ctr::IKResult::converged is
+  true only if the final solve converged and ‖tip − target‖ ≤ tolerance.
+- **Results are always feasible and consistent.** The returned configuration
+  satisfies the telescoping limits (@ref conv_limits), and on return the
+  robot is actuated at IKResult::q.
+- **Typical cost:** a few milliseconds for a fresh target, about 1 ms per
+  2 mm step when tracking.
 
 @subsection usage_tracking Tracking a trajectory
 
-For a stream of nearby targets, reuse the robot and the guess, and bound the
-iteration budget for predictable latency (see ctr::IKOptions):
+For a stream of nearby targets, reuse the robot (its warm start carries over)
+and bound the iteration budget for predictable latency (see ctr::IKOptions):
 
 @code{.cpp}
 IKOptions opts;
-opts.maxIterations = 20;                    // default 200 covers full-stroke moves
+opts.maxIterations = 20;                    // the default 200 covers full-stroke moves
 for (const Vec3 &waypoint : path) {
-    const IKResult ik = robot.solveIK(waypoint, 2e-4, guess, opts);
+    const IKResult ik = robot.solveIK(waypoint, 2e-4, opts);
     if (!ik)
         handleMiss(ik.positionError);       // robot is left at the best feasible q
     sendToActuators(ik.q);
@@ -157,94 +166,106 @@ for (const Vec3 &waypoint : path) {
 @endcode
 
 The per-iteration caps IKOptions::maxBetaStep (2 mm) and
-IKOptions::maxAlphaStep (0.35 rad) keep each step inside the region where
-the linearization is trustworthy; enlarge them only for robots much larger
-than tabletop scale.
+IKOptions::maxAlphaStep (0.35 rad) keep each step where the linearization is
+trustworthy; enlarge them only for robots much larger than tabletop scale.
+IKOptions::tubeClearance sets the minimum gap between adjacent tube bases.
 
 @subsection usage_multistart Far targets and multi-start
 
-Because the iteration is local, a target on the far side of the workspace
-may end in a local minimum (`!ik` with a finite `positionError`). Since the
-result reports the achieved error honestly, a multi-start wrapper is short:
+Because the iteration is local, a target on the far side of the workspace may
+end in a local minimum (`!ik` with a finite `positionError`). Since the result
+reports the achieved error honestly, a multi-start wrapper is short:
 
 @code{.cpp}
-IKResult best;
-best.positionError = std::numeric_limits<double>::infinity();
-for (const Vec6 &seed : seeds) {            // e.g. a coarse grid over α
+std::optional<JointConfig> best;
+double bestError = std::numeric_limits<double>::infinity();
+for (const JointConfig &seed : seeds) {     // e.g. a coarse grid over α
     robot.setConfiguration(seed);
-    bvp_type g{};
-    const IKResult ik = robot.solveIK(target, tol, g);
-    if (ik.positionError < best.positionError) { best = ik; guess = g; }
+    const IKResult ik = robot.solveIK(target, tol);
+    if (ik.positionError < bestError) { bestError = ik.positionError; best = ik.q; }
     if (ik) break;
 }
-std::ignore = robot.actuate(best.q, guess); // leave the robot at the best one
+if (best)
+    std::ignore = robot.actuate(*best);     // leave the robot at the best one
 @endcode
 
 @subsection usage_jacobian The kinematic Jacobian
 
-CTR::kinematicJacobian returns the 3×6 matrix dtip/dq at the current,
-solved configuration — useful for your own controllers, manipulability
-analysis or velocity-level planning:
+CTR::kinematicJacobian returns the 3×6 matrix d(tip)/dq at the current
+solution, for your own controllers, manipulability analysis or
+velocity-level planning. It is a `const` query and never changes the robot:
 
 @code{.cpp}
-if (robot.actuate(q, guess)) {
-    const Mat<3UL, 6UL> J = robot.kinematicJacobian(guess);
+if (robot.actuate(q)) {
+    if (const auto J = robot.kinematicJacobian())           // std::expected
+        const Vec3 dTip = *J * dq.toVector();              // first-order tip motion
+    else if (J.error() == KinematicsError::NumericalError)
+        ...
 }
 @endcode
 
-Columns 0–2 are per metre of β, columns 3–5 per radian of α.
+Columns 0–2 are per metre of β, columns 3–5 per radian of α (the
+JointConfig::toVector order). Without a converged solution for the current
+inputs, the result is KinematicsError::NotSolved.
 
 @section usage_loads 6. External loads
 
-A point force and/or moment at the tip, in the global frame, is applied on
-the next solve:
+A point force and/or moment at the tip, in the base frame:
 
 @code{.cpp}
-robot.setDistalForce(Vec3{0.0, 0.0, -0.05});  // 50 mN pushing down [N]
-robot.setDistalMoment(Vec3{0.0, 0.0, 0.0});   // [N·m]
-auto fk = robot.actuate(q, guess);
+robot.setDistalLoad({.force = {0.0, 0.0, -0.05}});   // 50 mN pushing down [N]
+const FKResult fk = robot.actuate(q);
+robot.setDistalLoad({});                              // back to unloaded
 @endcode
 
-Unloaded robots use a cheaper 3-unknown formulation automatically; a
-non-zero load switches to the full 5-unknown problem (about 5/3 of the
-Jacobian cost). Set both loads back to zero to return to the fast path.
+Unloaded robots automatically use a cheaper 3-unknown formulation
+(@ref model_unloaded). A non-zero load switches to the full 5-unknown
+problem, which costs about 5/3 as much per Jacobian.
 
 @section usage_tuning 7. Accuracy and speed
 
-- **BVP tolerance** (constructor): the stopping criterion on the
+All knobs live in ctr::SolverSettings (CTR constructor or
+CTR::setSolverSettings):
+
+- **bvpTolerance** (default 1e-6): the stopping criterion on the
   non-dimensional residual. 1e-6 is plenty for position control; tightening
-  it costs a Newton iteration or so.
-- **Integration step** (CTR::setIntegrationStep, default 1 mm, accepted
-  range 0.01–10 mm, clamped): the model is integrated with fixed-step RK4.
-  At 1 mm the tip error is ~3×10⁻¹¹ m, so a *larger* step (e.g. 2–5 mm) is
-  a legitimate way to buy speed. The shape polylines have one point per step.
-- **Root finder** (ctr::RootFindingMethod): keep the default
+  it costs about one more Newton iteration.
+- **integrationStep** (default 1 mm, allowed range 0.01–10 mm): the model is
+  integrated with fixed-step RK4. At 1 mm the tip error is ~3×10⁻¹¹ m, so a
+  *larger* step (2–5 mm) is a legitimate way to buy speed. The shape
+  polylines have one point per step.
+- **method** (ctr::RootFindingMethod): keep the default
   `ModifiedNewtonRaphson`; it already falls back to the other methods on
   difficult cold starts. The alternatives exist for cross-checking.
-- **Build**: the `release-native` preset (`-march=native` + LTO) is the
-  fastest configuration.
+
+For the build, the `release-native` preset (`-march=native` + LTO) is the
+fastest configuration.
 
 @section usage_errors 8. Error handling at a glance
 
 | Situation | Behaviour |
 |-----------|-----------|
 | Invalid tube parameters | `std::invalid_argument` from the Tube constructor |
-| BVP does not converge   | CTR::actuate returns a false ctr::FKResult (no exception) |
+| Tubes that do not nest, invalid SolverSettings | `std::invalid_argument` from the CTR constructor / setter (robot unchanged) |
+| `CTR::setTube(i, …)` with i ≥ 3 | `std::out_of_range` (robot unchanged) |
+| Non-positive IK tolerance | `std::invalid_argument` from CTR::solveIK |
+| BVP does not converge   | CTR::actuate returns a false ctr::FKResult (no exception); the warm start is kept |
 | IK target not reached   | CTR::solveIK returns a false ctr::IKResult with the best error; the robot is left at a feasible configuration |
-| NaN/Inf in a guess      | sanitized by solveIK; pass a finite guess to actuate (zero if in doubt) |
-| `CTR::setTube(idx, …)` with `idx >= 3` | undefined behaviour (precondition, not checked) |
+| Query without a solution | CTR::tipPosition → `std::nullopt`; CTR::kinematicJacobian → KinematicsError::NotSolved |
+| Tip of an empty Backbone | `std::logic_error` |
 
-CTR::actuate accepts any q; it is your responsibility to pass physically
-meaningful configurations (see @ref conv_limits). solveIK only ever
+CTR::actuate accepts any configuration; it is your responsibility to pass
+physically meaningful ones (see @ref conv_limits). solveIK only ever
 produces feasible ones.
 
-@section usage_threads 9. Copies, moves and threads
+@section usage_threads 9. Copies and threads
 
-ctr::CTR is a regular value type: copying yields a fully independent robot
-(including a fresh BVP solver), and moves are cheap. A single CTR object
-must not be used from two threads at once, because every kinematics call
-updates its internal state. For parallel work (e.g. multi-start IK or
-workspace sampling), give each thread its own copy:
+ctr::CTR is a regular value type: copying yields a fully independent robot,
+warm start and last shape included. Const member functions (including
+kinematicJacobian) do not modify the object, so they can run concurrently.
+Calls that modify it (actuate, solveIK, the setters) must not overlap with
+any other call on the same object. For parallel work, e.g. multi-start IK or
+workspace sampling, give each thread its own copy:
 
 @code{.cpp}
 std::vector<CTR> robots(nThreads, robot);   // one copy per worker
@@ -252,17 +273,17 @@ std::vector<CTR> robots(nThreads, robot);   // one copy per worker
 
 @section usage_trouble 10. Troubleshooting
 
-- **FK fails from a cold start.** Warm-start from a nearby solved
-  configuration and move towards the target in a few steps, reusing
-  `guess`. Very high pre-curvatures combined with long overlapping curved
-  sections can make the model genuinely bistable (snapping); no solver can
-  help there.
+- **FK fails from a cold start.** Approach the configuration in a few steps
+  from a nearby solved one; each actuate() warm-starts from the last. Very
+  high pre-curvatures combined with long overlapping curved sections can
+  make the model genuinely bistable (snapping), and no solver can help there.
 - **IK returns `false` with a small but non-zero error.** The target may be
-  unreachable or on the workspace boundary; check `ik.positionError`. For
-  far targets, seed from a closer configuration or use multi-start
+  unreachable or on the workspace boundary; check `ik.positionError`. For far
+  targets, seed from a closer configuration or use multi-start
   (@ref usage_multistart).
-- **IK is slow for large moves.** The step caps make the cost scale with
-  joint-space distance; this is by design. Raise the caps only if your robot
-  is much larger than the defaults assume.
-- **Shapes look stale.** Setters only store values — call CTR::actuate.
+- **IK is slow for large moves.** By design, the step caps make the cost
+  scale with joint-space distance. Raise them only if your robot is much
+  larger than the defaults assume.
+- **tipPosition() is empty.** A setter was called after the last solve, or
+  the solve failed. Call CTR::actuate.
 */

@@ -26,15 +26,17 @@ jobs:
       - name: Install Doxygen
         run: |
           sudo apt-get update
-          sudo apt-get install -y doxygen graphviz
+          sudo apt-get install -y ninja-build doxygen graphviz libboost-dev
 
-      - name: Generate documentation
-        run: doxygen docs/Doxyfile
+      - name: Generate documentation (fails on any Doxygen warning)
+        run: |
+          cmake --preset docs -G Ninja
+          cmake --build --preset docs
 
       - name: Upload pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/generated/html
+          path: build/docs/docs/html
 
       - name: Deploy to GitHub Pages
         id: deployment

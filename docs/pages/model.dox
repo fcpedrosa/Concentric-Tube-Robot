@@ -32,7 +32,7 @@ where @f$f@f$ is an optional distal point force (global frame) and
 @f$m_b = [m_{b,x},\, m_{b,y},\, \textstyle\sum_i GJ_i u_{z,i}]@f$.
 Material discontinuities (a tube's curved section starting, a tube ending)
 split the backbone into at most six segments with piecewise-constant
-parameters (ctr::Segment).
+parameters, within which the ODE has constant coefficients.
 
 @section model_bvp Forward kinematics: a shooting BVP
 
@@ -52,12 +52,17 @@ with @f$w_m@f$ an optional distal moment. The residual is
 **non-dimensionalized** (all rows in [1/m]) so the single tolerance and the
 5×5 finite-difference Jacobian are well-scaled; see @ref conventions.
 
-Root-finding strategies (selected via ctr::RootFindingMethod): a modified
-Newton-Raphson with Armijo line search (default; falls back to a
-zero-restarted Broyden, then dog-leg, then Levenberg-Marquardt on hard cold
-starts), Levenberg-Marquardt, Powell dog-leg, and Broyden. All linear
-algebra in the solvers is fixed-size and allocation-free.
+Root-finding strategies (selected via ctr::SolverSettings::method, see
+ctr::RootFindingMethod): a modified Newton-Raphson with Armijo line search
+(default; falls back to a Broyden restart, then zero-restarted Broyden,
+dog-leg and Levenberg-Marquardt on hard cold starts), Levenberg-Marquardt,
+Powell dog-leg, and Broyden. All linear algebra in the solvers is fixed-size
+and allocation-free. Success is judged on the residual alone: a solver that
+stops because its gradient, step or trust region vanished, while the residual
+is still above the tolerance, reports ctr::SolverStatus::Stalled (a non-root
+local minimum of @f$\|F\|^2@f$), never convergence.
 
+@anchor model_unloaded
 **Unloaded fast path:** with no distal load the transverse proximal moment
 vanishes identically, so the moment rows reduce to the trivial constraints
 @f$x_0 = x_1 = 0@f$ and the problem effectively has three unknowns; the BVP
@@ -66,7 +71,7 @@ Jacobian then costs 3 integrations instead of 5.
 @section model_integration Integration
 
 The 15-dimensional state is integrated segment-by-segment with a classic
-fixed-step RK4 (default step 1 mm, CTR::setIntegrationStep). At 1 mm the tip
+fixed-step RK4 (default step 1 mm, ctr::SolverSettings::integrationStep). At 1 mm the tip
 is accurate to about @f$3\times10^{-11}@f$ m against a refined reference —
 seven orders of magnitude below a typical 0.5 mm position tolerance.
 
@@ -89,12 +94,15 @@ CTR::solveIK performs damped-least-squares iteration in task space:
    step is computed in a joint space scaled by the per-iteration caps
    (ctr::IKOptions), making the damping and the step limit fair across
    joint types.
-3. **Levenberg-Marquardt step control.** Trial configurations are evaluated
-   through warm-started BVP solves; a failed solve or an error increase
-   rejects the step and raises the damping. The solver never continues from
-   an unconverged state, and on exit the robot is re-actuated at the
-   accepted configuration so object state always matches the returned
-   ctr::IKResult.
+3. **Two-tier step control.** Trial configurations are evaluated through
+   warm-started BVP solves. An overshoot halves the step along the same
+   direction (reusing the Jacobian); only when no step length helps is the
+   Levenberg-Marquardt damping raised. A failed solve rejects the trial, so
+   the iteration never continues from an unconverged state.
+4. **Feasibility.** The β part of every step is projected onto the
+   telescoping polyhedron (@ref conv_limits) and α is wrapped to
+   @f$[-\pi, \pi]@f$. On exit the robot is re-actuated at the accepted
+   configuration, so its state always matches the returned ctr::IKResult.
 
 The iteration is local: for targets far across the workspace, seed it
 closer (or multi-start) — ctr::IKResult reports the achieved error honestly,

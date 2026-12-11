@@ -1,0 +1,72 @@
+# Doxygen configuration of ctr_kinematics, configured by docs/CMakeLists.txt
+# (@VAR@ placeholders are filled in by CMake). Build with the `ctr_docs` target:
+#     cmake --preset docs && cmake --build --preset docs
+# Only settings that differ from Doxygen's defaults are listed.
+
+# ─── Project ──────────────────────────────────────────────────────────────────
+PROJECT_NAME           = "CTR Kinematics"
+PROJECT_NUMBER         = @PROJECT_VERSION@
+PROJECT_BRIEF          = "@PROJECT_DESCRIPTION@"
+OUTPUT_DIRECTORY       = @CTR_DOCS_OUTPUT_DIR@
+CREATE_SUBDIRS         = NO
+
+# ─── Input ────────────────────────────────────────────────────────────────────
+INPUT                  = @PROJECT_SOURCE_DIR@/include \
+                         @PROJECT_BINARY_DIR@/include/ctr/version.hpp \
+                         @PROJECT_SOURCE_DIR@/docs/pages \
+                         @CTR_DOCS_INTERNAL_INPUT@
+FILE_PATTERNS          = *.hpp *.cpp *.dox
+RECURSIVE              = YES
+EXAMPLE_PATH           = @PROJECT_SOURCE_DIR@/examples
+IMAGE_PATH             = @PROJECT_SOURCE_DIR@/images
+STRIP_FROM_PATH        = @PROJECT_SOURCE_DIR@ @PROJECT_BINARY_DIR@
+STRIP_FROM_INC_PATH    = @PROJECT_SOURCE_DIR@/include @PROJECT_BINARY_DIR@/include @PROJECT_SOURCE_DIR@/src
+FULL_PATH_NAMES        = YES
+
+# ─── What to extract ──────────────────────────────────────────────────────────
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+EXTRACT_ANON_NSPACES   = NO
+HIDE_UNDOC_MEMBERS     = NO
+INTERNAL_DOCS          = @CTR_DOCS_INTERNAL_FLAG@
+EXCLUDE_SYMBOLS        = @CTR_DOCS_EXCLUDE_SYMBOLS@
+SORT_MEMBER_DOCS       = NO
+JAVADOC_AUTOBRIEF      = YES
+BUILTIN_STL_SUPPORT    = YES
+DISTRIBUTE_GROUP_DOC   = NO
+
+# ─── Preprocessing ────────────────────────────────────────────────────────────
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = CTR_EXPORT= \
+                         CTR_NO_EXPORT= \
+                         BLAZE_USE_SHARED_MEMORY_PARALLELIZATION=0 \
+                         BLAZE_BLAS_MODE=0
+
+# ─── Warnings: the documentation build fails on any warning ───────────────────
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = @CTR_DOCS_WARN_AS_ERROR@
+
+# ─── Output ───────────────────────────────────────────────────────────────────
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+USE_MATHJAX            = YES
+SOURCE_BROWSER         = NO
+
+# ─── Diagrams ─────────────────────────────────────────────────────────────────
+HAVE_DOT               = @CTR_DOCS_HAVE_DOT@
+DOT_PATH               = @CTR_DOCS_DOT_PATH@
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = NO
+INCLUDE_GRAPH          = NO
+INCLUDED_BY_GRAPH      = NO
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = NO

@@ -11,9 +11,6 @@ build*/
 
 CLAUDE.md
 
-# Generated documentation (source of truth is docs/Doxyfile)
-docs/generated/
-
 # User-local CMake presets (CMakePresets.json IS tracked)
 CMakeUserPresets.json
 

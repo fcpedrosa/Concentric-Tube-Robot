@@ -1,0 +1,114 @@
+/**
+@page architecture Architecture
+
+@tableofcontents
+
+@section arch_layers Layers
+
+The library has two layers:
+
+- **The public API** (@ref api, `include/ctr/`): ctr::CTR, a small stateful
+  facade, and its value types (ctr::Tube, ctr::Backbone, ctr::JointConfig,
+  ctr::DistalLoad, ctr::SolverSettings, results and options).
+- **A stateless numerical core** (@ref internal, `src/detail/`): free
+  functions and immutable classes that take the whole robot state as
+  arguments and return their results. None of them modifies anything else.
+
+@dot
+digraph architecture {
+    rankdir=TB;
+    node [shape=box, fontname="Helvetica", fontsize=10, style=rounded];
+    edge [fontname="Helvetica", fontsize=9];
+
+    subgraph cluster_api {
+        label="Public API (include/ctr)"; style=dashed; fontname="Helvetica";
+        CTR [label="CTR\nstate: tubes, q, load, settings,\nwarm start, last Backbone"];
+        Values [label="Tube · JointConfig · DistalLoad\nSolverSettings · Backbone"];
+    }
+    subgraph cluster_core {
+        label="Numerical core (src/detail)"; style=dashed; fontname="Helvetica";
+        IK [label="solveInverse\n(damped least squares)"];
+        Limits [label="TelescopicLimits"];
+        Kin [label="solveForward\nkinematicJacobian (IFT)"];
+        RF [label="RootFinders\nMNR · LM · dog-leg · Broyden"];
+        SM [label="ShootingModel\nF(x), ∂F/∂x"];
+        Seg [label="Segmentation"];
+        Ode [label="BackboneOde"];
+    }
+    CTR -> Values [label="owns"];
+    CTR -> Kin [label="actuate / kinematicJacobian"];
+    CTR -> IK [label="solveIK"];
+    IK -> Kin; IK -> Limits;
+    Kin -> RF [label="solveBVP"];
+    Kin -> SM; RF -> SM [label="ShootingProblem concept", style=dashed];
+    SM -> Seg; SM -> Ode [label="RK4 per segment"];
+}
+@enddot
+
+@section arch_flow Data flow of one forward solve
+
+1. CTR::actuate stores the configuration and calls ctr::detail::solveForward
+   with the robot's tubes, load and settings.
+2. solveForward builds a ctr::detail::ShootingModel. The model computes the
+   ctr::detail::Segmentation for β: the arc lengths where tubes start
+   curving or end, plus per-segment stiffness and pre-curvature. It lives on
+   the stack, with no heap allocation.
+3. The root finder chosen by SolverSettings::method drives the model's
+   residual F(x), one RK4 integration ("shot") over every segment with a
+   ctr::detail::BackboneOde, to zero, using its finite-difference Jacobian.
+4. One last shot at the returned x records the trajectory, which CTR wraps
+   in a new ctr::Backbone. A converged x becomes the warm start.
+
+The kinematic Jacobian builds perturbed ShootingModels (one per joint) at the
+fixed solution x* and combines the partial derivatives through the implicit
+function theorem. Nothing is mutated and restored, so CTR::kinematicJacobian
+is `const`. The inverse kinematics (ctr::detail::solveInverse) is a client of
+the same two functions: it evaluates trial configurations with solveForward
+and projects β steps with ctr::detail::TelescopicLimits.
+
+@section arch_decisions Design decisions
+
+- **Free functions over a solver hierarchy.** The root finders are stateless
+  algorithms, so they are function templates constrained by the
+  ctr::detail::ShootingProblem concept and selected by a switch
+  (ctr::detail::solveBVP). Nothing is allocated, cloned or dispatched
+  virtually, and the unit tests run the same code on analytic systems with
+  known roots.
+- **Pure core, thin facade.** All mutable state lives in CTR, and only its
+  non-const members change it. This makes CTR a rule-of-zero value type,
+  makes the Jacobian a const query, and keeps the IK from having to save
+  and restore robot state around trial evaluations.
+- **Explicit solution state.** A "solution" exists only for the inputs that
+  produced it (CTR::hasSolution). Queries that need one return
+  `std::optional` or `std::expected` rather than stale or zero values.
+- **Fixed-size everything.** Vectors and matrices are Blaze static types, and
+  the segmentation uses fixed-capacity arrays. The only heap allocation in a
+  forward solve is the recorded trajectory.
+- **Exceptions for programming errors, results for numerical outcomes.**
+  Invalid parameters throw (`std::invalid_argument`, `std::out_of_range`) and
+  leave objects unchanged. Non-convergence is an expected outcome and is
+  reported in FKResult / IKResult / KinematicsError.
+- **Determinism.** Fixed-step integration keeps finite-difference Jacobians
+  accurate (@ref model_integration). Every algorithm is deterministic, which
+  is also what makes golden-value regression tests possible.
+
+@section arch_files Source map
+
+| File | Contents |
+|------|----------|
+| `include/ctr/CTR.hpp`, `src/CTR.cpp` | the facade: state, validation, orchestration |
+| `include/ctr/Tube.hpp`, `src/Tube.cpp` | validated tube value type |
+| `include/ctr/Backbone.hpp`, `src/Backbone.cpp` | shape snapshot |
+| `include/ctr/Types.hpp`, `include/ctr/Angles.hpp` | vocabulary types, angle helpers |
+| `src/detail/Segmentation.*` | piecewise-constant decomposition |
+| `src/detail/BackboneOde.*` | scalar Cosserat right-hand side |
+| `src/detail/ShootingModel.*` | one shot, residual, ∂F/∂x |
+| `src/detail/RootFinders.hpp` | the four root finders and their dispatch |
+| `src/detail/LinearAlgebra.hpp`, `Rotation.hpp` | LAPACK-free small solvers, quaternion helpers |
+| `src/detail/Kinematics.*` | solveForward, kinematicJacobian |
+| `src/detail/TelescopicLimits.*`, `InverseKinematics.*` | the IK |
+
+The internal entry points are exported from the shared library (`CTR_EXPORT`)
+only so that the test suite can link against them. Their headers are not
+installed and are not part of the API.
+*/

@@ -1,0 +1,27 @@
+/**
+@defgroup api Public API
+@brief Everything a user of the library needs: ctr::CTR, ctr::Tube, ctr::Backbone and the vocabulary types.
+
+All of it is reachable through `#include <ctr/CTR.hpp>`. See @ref usage for
+a task-oriented guide.
+
+@defgroup internal Implementation (internal)
+@brief The numerical core behind ctr::CTR: segmentation, the backbone ODE,
+the shooting model, the root finders, the kinematic Jacobian and the
+inverse-kinematics loop.
+
+These headers live in `src/detail/`, are not installed, and may change in any
+release. They are documented for maintainers; configure with
+`-DCTR_DOCS_INTERNAL=ON` to include them in the generated documentation. See
+@ref architecture.
+*/
+
+/**
+@namespace ctr::detail
+@brief Private implementation of the library (headers in src/detail, not installed).
+*/
+
+/**
+@namespace ctr::StateIdx
+@brief Named indices into ctr::State.
+*/
