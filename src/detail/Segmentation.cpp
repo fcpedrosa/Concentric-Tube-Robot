@@ -18,19 +18,18 @@ Segmentation::Segmentation(const TubeSet &tubes, const Vec3 &beta)
         m_points[m_numPoints++] = m_distalEnds[i];
     }
 
-    const auto first = m_points.begin();
-    const auto last = first + static_cast<std::ptrdiff_t>(m_numPoints);
-    std::sort(first, last);
-    const auto newLast =
-        std::unique(first, last, [](double a, double b) { return std::fabs(a - b) < kTransitionMergeTol; });
-    m_numPoints = static_cast<std::size_t>(std::distance(first, newLast));
+    const auto used = std::span(m_points).first(m_numPoints);
+    std::ranges::sort(used);
+    const auto duplicates =
+        std::ranges::unique(used, [](double a, double b) { return std::fabs(a - b) < kTransitionMergeTol; });
+    m_numPoints -= duplicates.size();
 
     // Tube i is present over segments [0, end) and pre-curved over [curvedBegin, end).
     const auto points = transitionPoints();
     const auto indexOf = [&points](double s)
     {
         return static_cast<std::size_t>(
-            std::distance(points.begin(), std::lower_bound(points.begin(), points.end(), s - kTransitionMergeTol)));
+            std::distance(points.begin(), std::ranges::lower_bound(points, s - kTransitionMergeTol)));
     };
 
     for (std::size_t i = 0UL; i < NUM_TUBES; ++i)

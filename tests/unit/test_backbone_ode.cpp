@@ -4,9 +4,9 @@
 #include "detail/BackboneOde.hpp"
 
 using namespace ctr;
+using Catch::Matchers::WithinAbs;
 using ctr::detail::BackboneOde;
 using ctr::detail::SegmentProperties;
-using Catch::Matchers::WithinAbs;
 
 namespace
 {

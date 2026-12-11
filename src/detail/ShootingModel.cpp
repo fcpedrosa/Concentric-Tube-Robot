@@ -139,13 +139,9 @@ Mat<SHOOTING_DIM, SHOOTING_DIM> ShootingModel::jacobian(const ShootingVector &x,
     constexpr double kRelStep = 1.0e-7;
     constexpr double kMinStep = 1.0e-9;
     const ShootingVector scaled = x * kRelStep;
-    const ShootingVector step = blaze::generate(SHOOTING_DIM,
-                                                [&](std::size_t i)
-                                                {
-                                                    return (std::fabs(scaled[i]) > kMinStep)
-                                                               ? scaled[i]
-                                                               : std::copysign(kMinStep, x[i]);
-                                                });
+    const ShootingVector step =
+        blaze::generate(SHOOTING_DIM, [&](std::size_t i)
+                        { return (std::fabs(scaled[i]) > kMinStep) ? scaled[i] : std::copysign(kMinStep, x[i]); });
 
     std::size_t first = 0UL;
     if (m_unloaded)

@@ -105,7 +105,13 @@ struct JointConfig
      */
     [[nodiscard]] Vec6 toVector() const noexcept
     {
-        return {beta[0UL], beta[1UL], beta[2UL], alpha[0UL], alpha[1UL], alpha[2UL]};
+        Vec6 q;
+        for (std::size_t i = 0UL; i < NUM_TUBES; ++i)
+        {
+            q[i] = beta[i];
+            q[NUM_TUBES + i] = alpha[i];
+        }
+        return q;
     }
 
     /**
@@ -115,7 +121,13 @@ struct JointConfig
      */
     [[nodiscard]] static JointConfig fromVector(const Vec6 &q) noexcept
     {
-        return {.beta = {q[0UL], q[1UL], q[2UL]}, .alpha = {q[3UL], q[4UL], q[5UL]}};
+        JointConfig config;
+        for (std::size_t i = 0UL; i < NUM_TUBES; ++i)
+        {
+            config.beta[i] = q[i];
+            config.alpha[i] = q[NUM_TUBES + i];
+        }
+        return config;
     }
 
     /**
@@ -200,10 +212,10 @@ struct SolverSettings
 /// How a BVP solve terminated (see FKResult::status, IKResult::lastBVPStatus).
 enum class SolverStatus : std::uint8_t
 {
-    Converged,      ///< The residue norm fell below the tolerance.
-    MaxIterations,  ///< The iteration budget ran out before convergence.
-    Stalled,        ///< The iteration stopped making progress (e.g. at a non-root local minimum of ‖F‖²).
-    NumericalError  ///< A NaN/Inf or a singular update was encountered.
+    Converged,     ///< The residue norm fell below the tolerance.
+    MaxIterations, ///< The iteration budget ran out before convergence.
+    Stalled,       ///< The iteration stopped making progress (e.g. at a non-root local minimum of ‖F‖²).
+    NumericalError ///< A NaN/Inf or a singular update was encountered.
 };
 
 /**

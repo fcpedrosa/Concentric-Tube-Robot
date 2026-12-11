@@ -18,8 +18,8 @@ namespace
     return od2 * od2 - id2 * id2;
 }
 
-/// Validates the parameters (a cold path, so always checked, Release included).
-const TubeParams &validated(const TubeParams &p)
+/// Returns a validated copy of the parameters (a cold path, so always checked, Release included).
+TubeParams validated(const TubeParams &p)
 {
     // Written as !(valid) so that NaNs fail every test.
     if (!(p.innerDiameter > 0.0))

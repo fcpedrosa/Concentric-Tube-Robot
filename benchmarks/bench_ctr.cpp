@@ -4,7 +4,7 @@
 // min / median / p90. Build with the `bench` preset (release-native) and run
 // on a quiet machine.
 
-#include "TestRobot.hpp"
+#include "ReferenceRobot.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -135,7 +135,8 @@ int main()
                                                 CTR robot = testing::makeReferenceRobot();
                                                 std::ignore = robot.actuate(testing::kHomeConfig);
                                                 // The historical demo target: outside the workspace.
-                                                const IKResult ik = robot.solveIK({-0.053210, 0.043606, 0.179527}, 5.0e-4);
+                                                const IKResult ik =
+                                                    robot.solveIK({-0.053210, 0.043606, 0.179527}, 5.0e-4);
                                                 doNotOptimize(ik);
                                             },
                                             3UL, 1UL));

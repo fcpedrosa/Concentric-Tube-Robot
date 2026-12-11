@@ -27,10 +27,10 @@ namespace ctr
  */
 struct TubeParams
 {
-    double outerDiameter{}; ///< Outer diameter [m].
-    double innerDiameter{}; ///< Inner diameter [m].
-    double youngsModulus{}; ///< Young's modulus E [Pa].
-    double shearModulus{};  ///< Shear modulus G [Pa]; see shearModulusFromPoisson().
+    double outerDiameter{};  ///< Outer diameter [m].
+    double innerDiameter{};  ///< Inner diameter [m].
+    double youngsModulus{};  ///< Young's modulus E [Pa].
+    double shearModulus{};   ///< Shear modulus G [Pa]; see shearModulusFromPoisson().
     double straightLength{}; ///< Length of the straight transmission section [m].
     double curvedLength{};   ///< Length of the pre-curved distal section [m].
     Vec2 precurvature{};     ///< Pre-curvature (u*ₓ, u*ᵧ) of the curved section [1/m], tube body frame:

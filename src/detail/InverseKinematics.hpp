@@ -53,8 +53,9 @@ struct IKOutcome
  * @param options   Tuning knobs.
  * @return The last accepted configuration and its shooting vector.
  */
-[[nodiscard]] CTR_EXPORT IKOutcome solveInverse(const RobotModel &robot, const JointConfig &q0, const ShootingVector &seed,
-                                     const Vec3 &target, double tolerance, const IKOptions &options);
+[[nodiscard]] CTR_EXPORT IKOutcome solveInverse(const RobotModel &robot, const JointConfig &q0,
+                                                const ShootingVector &seed, const Vec3 &target, double tolerance,
+                                                const IKOptions &options);
 
 /// @}
 

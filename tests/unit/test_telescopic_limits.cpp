@@ -7,8 +7,8 @@
 #include <random>
 
 using namespace ctr;
-using ctr::detail::TelescopicLimits;
 using Catch::Matchers::WithinAbs;
+using ctr::detail::TelescopicLimits;
 
 namespace
 {

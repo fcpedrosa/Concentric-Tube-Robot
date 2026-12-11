@@ -59,8 +59,8 @@ struct ForwardSolution
  * @param record If non-null, receives the full trajectory of the final shot.
  * @return Solver outcome, final shooting vector and distal state.
  */
-[[nodiscard]] CTR_EXPORT ForwardSolution solveForward(const RobotModel &robot, const JointConfig &q, const ShootingVector &seed,
-                                           Trajectory *record = nullptr);
+[[nodiscard]] CTR_EXPORT ForwardSolution solveForward(const RobotModel &robot, const JointConfig &q,
+                                                      const ShootingVector &seed, Trajectory *record = nullptr);
 
 /**
  * @brief Total kinematic Jacobian d(tip)/dq on the equilibrium manifold, via the implicit function theorem.
@@ -77,7 +77,7 @@ struct ForwardSolution
  * @return The 3×6 Jacobian (columns β₁..β₃, α₁..α₃); may contain non-finite values if xStar is not a root.
  */
 [[nodiscard]] CTR_EXPORT Mat<3UL, NUM_JOINTS> kinematicJacobian(const RobotModel &robot, const JointConfig &q,
-                                                     const ShootingVector &xStar);
+                                                                const ShootingVector &xStar);
 
 /// @}
 
