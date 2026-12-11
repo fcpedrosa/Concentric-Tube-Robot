@@ -55,3 +55,25 @@ ctr_apply_project_settings(ctr_slow_tests)
 # Tests may include private headers (src/detail) to exercise internals.
 target_include_directories(ctr_slow_tests PRIVATE support ${PROJECT_SOURCE_DIR}/src)
 catch_discover_tests(ctr_slow_tests PROPERTIES LABELS "slow" TIMEOUT 900)
+
+# ── Package tests: install to a scratch prefix, then build and run a consumer
+#    project against it with find_package(). Skipped under sanitizers (the
+#    consumer would need the same instrumentation).
+if(CTR_INSTALL AND NOT CTR_ENABLE_SANITIZERS)
+    set(_ctr_prefix ${CMAKE_CURRENT_BINARY_DIR}/package-prefix)
+    add_test(NAME ctr_package_install
+        COMMAND ${CMAKE_COMMAND} --install ${PROJECT_BINARY_DIR} --prefix ${_ctr_prefix} --config $<CONFIG>)
+    set_tests_properties(ctr_package_install PROPERTIES FIXTURES_SETUP ctr_package LABELS "package")
+
+    add_test(NAME ctr_package_consumer
+        COMMAND ${CMAKE_CTEST_COMMAND}
+            --build-and-test ${CMAKE_CURRENT_SOURCE_DIR}/package ${CMAKE_CURRENT_BINARY_DIR}/package-consumer
+            --build-generator ${CMAKE_GENERATOR}
+            --build-config $<CONFIG>
+            --build-options
+                -DCMAKE_PREFIX_PATH=${_ctr_prefix}
+                -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+                -DCMAKE_BUILD_TYPE=$<CONFIG>
+            --test-command consumer)
+    set_tests_properties(ctr_package_consumer PROPERTIES FIXTURES_REQUIRED ctr_package LABELS "package")
+endif()

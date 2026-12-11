@@ -8,8 +8,8 @@
 #include <array>
 
 using namespace ctr;
-using ctr::detail::Segmentation;
 using Catch::Matchers::WithinAbs;
+using ctr::detail::Segmentation;
 
 TEST_CASE("Segmentation of the reference robot at home", "[unit][segmentation]")
 {
@@ -76,8 +76,8 @@ TEST_CASE("Segment properties honor tube presence and curved sections", "[unit][
         const auto &p = seg.segment(k);
         CHECK(p.EI[0UL] == tubes[0UL].bendingStiffness()); // tube 1 spans every segment
         CHECK(p.GJ[0UL] == tubes[0UL].torsionalStiffness());
-        CHECK((p.EI[2UL] > 0.0) == (k < 3UL));                       // tube 3 ends at 0.05
-        CHECK((p.precurvatureX[0UL] > 0.0) == (k >= 4UL));           // tube 1 curved from 0.07
+        CHECK((p.EI[2UL] > 0.0) == (k < 3UL));                         // tube 3 ends at 0.05
+        CHECK((p.precurvatureX[0UL] > 0.0) == (k >= 4UL));             // tube 1 curved from 0.07
         CHECK((p.precurvatureX[2UL] > 0.0) == (k == 1UL || k == 2UL)); // tube 3 curved over [0.01, 0.05]
         CHECK(p.precurvatureY[0UL] == 0.0);
     }

@@ -1,0 +1,20 @@
+# clang-tidy configuration, used by -DCTR_ENABLE_CLANG_TIDY=ON (library sources).
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-special-member-functions,
+  misc-const-correctness,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  -modernize-use-designated-initializers,
+  -modernize-pass-by-value,
+  performance-*,
+  -performance-no-automatic-move,
+  readability-container-size-empty,
+  readability-make-member-function-const,
+  readability-redundant-*,
+  -readability-redundant-member-init
+HeaderFilterRegex: '(include/ctr|src/detail)/.*'
+WarningsAsErrors: ''

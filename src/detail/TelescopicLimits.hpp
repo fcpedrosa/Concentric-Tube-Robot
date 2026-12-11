@@ -51,7 +51,7 @@ class CTR_EXPORT TelescopicLimits
      * @param slack Tolerance on each face [m].
      * @return True iff aₖᵀβ ≤ cₖ + slack for every face.
      */
-    [[nodiscard]] bool contains(const Vec3 &beta, double slack = 1.0e-9) const noexcept;
+    [[nodiscard]] bool contains(const Vec3 &beta, double slack = 1.0e-9) const;
 
     /**
      * @brief Largest feasible move along a β direction.
@@ -65,7 +65,7 @@ class CTR_EXPORT TelescopicLimits
      * @param step Proposed Δβ [m].
      * @return The admissible Δβ [m].
      */
-    [[nodiscard]] Vec3 projectStep(const Vec3 &beta, Vec3 step) const noexcept;
+    [[nodiscard]] Vec3 projectStep(const Vec3 &beta, Vec3 step) const;
 
   private:
     struct Halfspace

@@ -63,19 +63,43 @@ TEST_CASE("Tube construction validates its parameters", "[unit][tube]")
     TubeParams p = referenceParams();
     constexpr double nan = std::numeric_limits<double>::quiet_NaN();
 
-    SECTION("OD must exceed ID") { p.outerDiameter = p.innerDiameter; }
-    SECTION("ID must be positive") { p.innerDiameter = 0.0; }
-    SECTION("Young's modulus must be positive") { p.youngsModulus = 0.0; }
-    SECTION("shear modulus must be positive") { p.shearModulus = -1.0; }
+    SECTION("OD must exceed ID")
+    {
+        p.outerDiameter = p.innerDiameter;
+    }
+    SECTION("ID must be positive")
+    {
+        p.innerDiameter = 0.0;
+    }
+    SECTION("Young's modulus must be positive")
+    {
+        p.youngsModulus = 0.0;
+    }
+    SECTION("shear modulus must be positive")
+    {
+        p.shearModulus = -1.0;
+    }
     SECTION("total length must be positive")
     {
         p.straightLength = 0.0;
         p.curvedLength = 0.0;
     }
-    SECTION("negative section length") { p.curvedLength = -1.0e-3; }
-    SECTION("NaN is rejected") { p.youngsModulus = nan; }
-    SECTION("infinite length is rejected") { p.straightLength = std::numeric_limits<double>::infinity(); }
-    SECTION("non-finite pre-curvature is rejected") { p.precurvature[1UL] = nan; }
+    SECTION("negative section length")
+    {
+        p.curvedLength = -1.0e-3;
+    }
+    SECTION("NaN is rejected")
+    {
+        p.youngsModulus = nan;
+    }
+    SECTION("infinite length is rejected")
+    {
+        p.straightLength = std::numeric_limits<double>::infinity();
+    }
+    SECTION("non-finite pre-curvature is rejected")
+    {
+        p.precurvature[1UL] = nan;
+    }
 
     CHECK_THROWS_AS(Tube(p), std::invalid_argument);
 }

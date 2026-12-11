@@ -104,7 +104,7 @@ template <std::size_t N> [[nodiscard]] Vec<N> solveLinear(Mat<N, N> A, Vec<N> b)
  * @param A Matrix to invert.
  * @return A⁻¹, NaN-filled columns if A is exactly singular.
  */
-template <std::size_t N> [[nodiscard]] Mat<N, N> invertMatrix(const Mat<N, N> &A) noexcept
+template <std::size_t N> [[nodiscard]] Mat<N, N> invertMatrix(const Mat<N, N> &A)
 {
     Mat<N, N> inv;
     Vec<N> e(0.0);

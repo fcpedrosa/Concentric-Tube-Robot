@@ -49,8 +49,8 @@ TEST_CASE("invertJacobian falls back to a finite pseudo-inverse when singular", 
 
 TEST_CASE("sanitizeShootingVector clamps and removes non-finite values", "[unit][linalg]")
 {
-    ShootingVector x{std::numeric_limits<double>::quiet_NaN(), 1.0e6, -1.0e6,
-                     std::numeric_limits<double>::infinity(), -0.25};
+    ShootingVector x{std::numeric_limits<double>::quiet_NaN(), 1.0e6, -1.0e6, std::numeric_limits<double>::infinity(),
+                     -0.25};
     detail::sanitizeShootingVector(x);
     CHECK(x == ShootingVector{0.0, detail::kMaxShootingMagnitude, -detail::kMaxShootingMagnitude, 0.0, -0.25});
 }

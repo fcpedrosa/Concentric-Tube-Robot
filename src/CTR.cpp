@@ -82,9 +82,8 @@ IKResult CTR::solveIK(const Vec3 &target, double positionTolerance, const IKOpti
     if (!(positionTolerance > 0.0))
         throw std::invalid_argument("ctr::CTR::solveIK: positionTolerance must be positive");
 
-    const detail::IKOutcome outcome =
-        detail::solveInverse({.tubes = m_tubes, .load = m_load, .settings = m_settings}, m_q, m_warmStart, target,
-                             positionTolerance, options);
+    const detail::IKOutcome outcome = detail::solveInverse({.tubes = m_tubes, .load = m_load, .settings = m_settings},
+                                                           m_q, m_warmStart, target, positionTolerance, options);
 
     // Record the final shape. From a converged x this is a 0-iteration solve plus one shot.
     const FKResult fk = actuate(outcome.q, outcome.x);

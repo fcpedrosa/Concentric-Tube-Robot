@@ -3,37 +3,58 @@
   "cmakeMinimumRequired": { "major": 3, "minor": 26, "patch": 0 },
   "configurePresets": [
     {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
       "name": "dev",
       "displayName": "Debug + warnings",
-      "binaryDir": "${sourceDir}/build/dev",
+      "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CTR_ENABLE_WARNINGS": "ON",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+        "CTR_ENABLE_WARNINGS": "ON"
       }
+    },
+    {
+      "name": "dev-shared",
+      "displayName": "Debug + warnings, shared library",
+      "inherits": "dev",
+      "cacheVariables": { "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "dev-clang",
+      "displayName": "Debug + warnings, Clang",
+      "inherits": "dev",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" }
     },
     {
       "name": "dev-asan",
       "displayName": "Debug + warnings + ASan/UBSan",
       "inherits": "dev",
-      "binaryDir": "${sourceDir}/build/dev-asan",
+      "cacheVariables": { "CTR_ENABLE_SANITIZERS": "ON" }
+    },
+    {
+      "name": "ci",
+      "displayName": "Release, warnings as errors",
+      "inherits": "base",
       "cacheVariables": {
-        "CTR_ENABLE_SANITIZERS": "ON"
+        "CMAKE_BUILD_TYPE": "Release",
+        "CTR_ENABLE_WARNINGS": "ON",
+        "CTR_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
       "name": "release",
       "displayName": "Release",
-      "binaryDir": "${sourceDir}/build/release",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
-      }
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
       "name": "release-native",
       "displayName": "Release + -march=native + LTO",
       "inherits": "release",
-      "binaryDir": "${sourceDir}/build/release-native",
       "cacheVariables": {
         "CTR_ENABLE_NATIVE": "ON",
         "CTR_ENABLE_LTO": "ON"
@@ -43,35 +64,52 @@
       "name": "bench",
       "displayName": "Benchmarks (release-native, no tests)",
       "inherits": "release-native",
-      "binaryDir": "${sourceDir}/build/bench",
       "cacheVariables": {
         "CTR_BUILD_BENCHMARKS": "ON",
+        "BUILD_TESTING": "OFF"
+      }
+    },
+    {
+      "name": "docs",
+      "displayName": "Documentation only",
+      "inherits": "base",
+      "cacheVariables": {
+        "CTR_BUILD_DOCS": "ON",
+        "CTR_BUILD_EXAMPLES": "OFF",
         "BUILD_TESTING": "OFF"
       }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
+    { "name": "dev-shared", "configurePreset": "dev-shared" },
+    { "name": "dev-clang", "configurePreset": "dev-clang" },
     { "name": "dev-asan", "configurePreset": "dev-asan" },
+    { "name": "ci", "configurePreset": "ci" },
     { "name": "release", "configurePreset": "release" },
     { "name": "release-native", "configurePreset": "release-native" },
-    { "name": "bench", "configurePreset": "bench" }
+    { "name": "bench", "configurePreset": "bench" },
+    { "name": "docs", "configurePreset": "docs", "targets": ["ctr_docs"] }
   ],
   "testPresets": [
     {
-      "name": "dev",
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 8 }
+    },
+    { "name": "dev", "inherits": "base", "configurePreset": "dev" },
+    {
+      "name": "dev-quick",
+      "displayName": "Unit + regression only (no slow/package tests)",
+      "inherits": "base",
       "configurePreset": "dev",
-      "output": { "outputOnFailure": true }
+      "filter": { "exclude": { "label": "slow|package" } }
     },
-    {
-      "name": "dev-asan",
-      "configurePreset": "dev-asan",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "release",
-      "configurePreset": "release",
-      "output": { "outputOnFailure": true }
-    }
+    { "name": "dev-shared", "inherits": "base", "configurePreset": "dev-shared" },
+    { "name": "dev-clang", "inherits": "base", "configurePreset": "dev-clang" },
+    { "name": "dev-asan", "inherits": "base", "configurePreset": "dev-asan" },
+    { "name": "ci", "inherits": "base", "configurePreset": "ci" },
+    { "name": "release", "inherits": "base", "configurePreset": "release" }
   ]
 }

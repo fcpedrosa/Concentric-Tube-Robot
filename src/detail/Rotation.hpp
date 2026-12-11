@@ -21,7 +21,7 @@ namespace ctr::detail
  * @param angle Rotation angle [rad].
  * @return [w, x, y, z] = [cos(angle/2), 0, 0, sin(angle/2)].
  */
-[[nodiscard]] inline Vec4 quaternionAboutZ(double angle) noexcept
+[[nodiscard]] inline Vec4 quaternionAboutZ(double angle)
 {
     const double half = 0.5 * angle;
     return {std::cos(half), 0.0, 0.0, std::sin(half)};
@@ -63,7 +63,7 @@ template <typename VT> [[nodiscard]] Mat3 rotationFromQuaternion(const blaze::De
  * @param angle Rotation angle [rad].
  * @return Rz(angle).
  */
-[[nodiscard]] inline Mat3 rotz(double angle) noexcept
+[[nodiscard]] inline Mat3 rotz(double angle)
 {
     const double c = std::cos(angle);
     const double s = std::sin(angle);

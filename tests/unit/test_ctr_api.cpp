@@ -52,7 +52,8 @@ TEST_CASE("Construction validates nesting and solver settings", "[unit][api]")
     }
     SECTION("invalid settings")
     {
-        const auto make = [](const SolverSettings &s) { return CTR(testing::makeReferenceTubes(), testing::kHomeConfig, s); };
+        const auto make = [](const SolverSettings &s)
+        { return CTR(testing::makeReferenceTubes(), testing::kHomeConfig, s); };
         CHECK_THROWS_AS(make({.bvpTolerance = 0.0}), std::invalid_argument);
         CHECK_THROWS_AS(make({.bvpTolerance = std::numeric_limits<double>::quiet_NaN()}), std::invalid_argument);
         CHECK_THROWS_AS(make({.integrationStep = 0.1}), std::invalid_argument);
@@ -120,10 +121,22 @@ TEST_CASE("Modifiers invalidate the solution", "[unit][api]")
     CTR robot = testing::makeReferenceRobot();
     REQUIRE(robot.actuate(testing::kHomeConfig));
 
-    SECTION("setConfiguration") { robot.setConfiguration(testing::homeWithAlpha(0.1, 0.0, 0.0)); }
-    SECTION("setDistalLoad") { robot.setDistalLoad({.force = {0.0, 0.01, 0.0}}); }
-    SECTION("setSolverSettings") { robot.setSolverSettings({.integrationStep = 2.0e-3}); }
-    SECTION("setTube") { robot.setTube(0UL, robot.tubes()[0UL]); }
+    SECTION("setConfiguration")
+    {
+        robot.setConfiguration(testing::homeWithAlpha(0.1, 0.0, 0.0));
+    }
+    SECTION("setDistalLoad")
+    {
+        robot.setDistalLoad({.force = {0.0, 0.01, 0.0}});
+    }
+    SECTION("setSolverSettings")
+    {
+        robot.setSolverSettings({.integrationStep = 2.0e-3});
+    }
+    SECTION("setTube")
+    {
+        robot.setTube(0UL, robot.tubes()[0UL]);
+    }
 
     CHECK_FALSE(robot.hasSolution());
     CHECK_FALSE(robot.kinematicJacobian().has_value());

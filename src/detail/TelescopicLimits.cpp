@@ -31,12 +31,12 @@ TelescopicLimits::TelescopicLimits(const TubeSet &tubes, double clearance)
         }
 }
 
-bool TelescopicLimits::contains(const Vec3 &beta, double slack) const noexcept
+bool TelescopicLimits::contains(const Vec3 &beta, double slack) const
 {
     return std::ranges::all_of(m_faces, [&](const Halfspace &h) { return blaze::dot(h.a, beta) <= h.c + slack; });
 }
 
-Vec3 TelescopicLimits::projectStep(const Vec3 &beta, Vec3 step) const noexcept
+Vec3 TelescopicLimits::projectStep(const Vec3 &beta, Vec3 step) const
 {
     // Slack below which a face counts as active. A nanometre is far below any
     // physically meaningful gap but comfortably above the rounding noise left

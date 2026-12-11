@@ -38,10 +38,10 @@ inline constexpr double kTransitionMergeTol = 1.0e-7;
  */
 struct SegmentProperties
 {
-    Vec3 EI{};             ///< Bending stiffness of each tube [N·m²].
-    Vec3 GJ{};             ///< Torsional stiffness of each tube [N·m²].
-    Vec3 precurvatureX{};  ///< Pre-curvature u*ₓ of each tube [1/m].
-    Vec3 precurvatureY{};  ///< Pre-curvature u*ᵧ of each tube [1/m].
+    Vec3 EI{};            ///< Bending stiffness of each tube [N·m²].
+    Vec3 GJ{};            ///< Torsional stiffness of each tube [N·m²].
+    Vec3 precurvatureX{}; ///< Pre-curvature u*ₓ of each tube [1/m].
+    Vec3 precurvatureY{}; ///< Pre-curvature u*ᵧ of each tube [1/m].
 };
 
 /**

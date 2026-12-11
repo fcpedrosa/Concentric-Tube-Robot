@@ -17,7 +17,6 @@
 #include <cmath>
 #include <concepts>
 #include <limits>
-#include <utility>
 
 namespace ctr::detail
 {
@@ -123,8 +122,8 @@ template <ShootingProblem P> [[nodiscard]] FKResult powellDogLeg(const P &proble
             break;
         }
 
-        ShootingVector xNew = x + hDl;
-        ShootingVector fNew = problem.residual(xNew);
+        const ShootingVector xNew = x + hDl;
+        const ShootingVector fNew = problem.residual(xNew);
         // Gain ratio: actual / predicted reduction, with the Gauss-Newton model
         // L(h) = ‖f + J h‖², i.e. predicted = ‖f‖² − ‖f + J h_dl‖².
         const double predicted = blaze::sqrNorm(f) - blaze::sqrNorm(f + J * hDl);
@@ -133,8 +132,8 @@ template <ShootingProblem P> [[nodiscard]] FKResult powellDogLeg(const P &proble
 
         if (rho > 0.0)
         {
-            x = std::move(xNew);
-            f = std::move(fNew);
+            x = xNew;
+            f = fNew;
             J = problem.jacobian(x, f);
             g = blaze::trans(J) * f;
             if ((blaze::linfNorm(f) <= tolerance) || (blaze::linfNorm(g) <= eps1))
@@ -183,7 +182,7 @@ template <ShootingProblem P>
         ++k;
         const ShootingVector h = solveLinear<SHOOTING_DIM>(A + (mu * I), -g);
 
-        ShootingVector fNew = problem.residual(x + h);
+        const ShootingVector fNew = problem.residual(x + h);
         const double rho = (blaze::sqrNorm(f) - blaze::sqrNorm(fNew)) / (0.5 * blaze::trans(h) * ((mu * h) - g));
 
         if (rho > 0.0)
@@ -191,7 +190,7 @@ template <ShootingProblem P>
             x += h;
             J = problem.jacobian(x, fNew);
             A = blaze::trans(J) * J;
-            f = std::move(fNew);
+            f = fNew;
             g = blaze::trans(J) * f;
             found = (blaze::linfNorm(g) <= e1);
             mu *= std::max(0.33333333, 1.0 - blaze::pow(2.0 * rho - 1.0, 3.0));
@@ -246,7 +245,7 @@ template <ShootingProblem P> [[nodiscard]] FKResult broyden(const P &problem, Sh
         {
             if (++recovery > 20UL)
             {
-                x = std::move(X);
+                x = X;
                 return {.status = SolverStatus::NumericalError, .iterations = k, .residual = blaze::linfNorm(Fold)};
             }
             X *= 0.75;
@@ -270,7 +269,7 @@ template <ShootingProblem P> [[nodiscard]] FKResult broyden(const P &problem, Sh
         found = (blaze::linfNorm(F) <= tolerance);
     }
 
-    x = std::move(X);
+    x = X;
     return makeResult(found, k, F, tolerance);
 }
 
@@ -293,7 +292,7 @@ template <ShootingProblem P> [[nodiscard]] FKResult broyden(const P &problem, Sh
 template <ShootingProblem P>
 [[nodiscard]] FKResult modifiedNewtonRaphson(const P &problem, ShootingVector &x, double tolerance)
 {
-    constexpr std::size_t jMax = 60UL;        // 0.5^60 ≈ 1e-18: the step is numerically nil
+    constexpr std::size_t jMax = 60UL;         // 0.5^60 ≈ 1e-18: the step is numerically nil
     constexpr std::size_t kMaxRestarts = 20UL; // bound on non-finite-residue recoveries
 
     sanitizeShootingVector(x);
@@ -303,7 +302,7 @@ template <ShootingProblem P>
     blaze::StaticVector<double, SHOOTING_DIM, blaze::rowVector> Dh;
     double h0 = 0.0, gamma = 0.0, dNorm = 0.0, DhNorm = 0.0;
 
-    bool found = (blaze::linfNorm(f) <= tolerance);
+    const bool found = (blaze::linfNorm(f) <= tolerance);
     std::size_t k = 0UL;
     std::size_t restarts = 0UL;
 
